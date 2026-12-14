@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sam Tech App</title>
+<meta name="description" content="Sam Tech Dashboard – Aufträge, Kunden, Angebote, Rabatte und Pakete verwalten.">
+<meta name="theme-color" content="#2563eb">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Sam Tech">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Login -->
+<section id="loginView" class="login-view" hidden>
+  <div class="login-card">
+    <div class="brand brand-login">
+      <span class="brand-mark" aria-hidden="true">ST</span>
+      <div>
+        <div class="brand-title"><span class="brand-sam">Sam</span><span class="brand-tech">Tech</span></div>
+        <div class="brand-sub">App · Dashboard</div>
+      </div>
+    </div>
+    <h1>Willkommen zurück</h1>
+    <p class="muted">Melde dich an, um Aufträge, Kunden, Angebote, Rabatte und Pakete zu verwalten.</p>
+    <form id="loginForm" novalidate>
+      <label>E-Mail
+        <input type="email" id="loginEmail" autocomplete="username" required placeholder="name@beispiel.de">
+      </label>
+      <label>Passwort
+        <input type="password" id="loginPassword" autocomplete="current-password" required placeholder="••••••••">
+      </label>
+      <p id="loginError" class="error" role="alert" hidden></p>
+      <button type="submit" class="btn btn-primary btn-block" id="loginBtn">Anmelden</button>
+      <button type="button" class="btn btn-block" id="registerBtn" style="margin-top:.6rem">Erstes Konto erstellen</button>
+    </form>
+    <p class="muted small">Nur für Samuel. Registrierung wird nach dem ersten Konto geschlossen.</p>
+  </div>
+</section>
+
+<!-- App -->
+<div id="appView" hidden>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">ST</span>
+        <div>
+          <div class="brand-title"><span class="brand-sam">Sam</span><span class="brand-tech">Tech</span></div>
+          <div class="brand-sub">App</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span id="userEmail" class="user-email"></span>
+        <button class="btn btn-secondary btn-small" id="refreshBtn" type="button">↻ Aktualisieren</button>
+        <button class="btn btn-secondary btn-small" id="logoutBtn" type="button">Abmelden</button>
+      </div>
+    </div>
+    <nav class="tabs" id="tabs" aria-label="Hauptnavigation">
+      <button data-tab="overview" class="tab is-active" type="button"><span aria-hidden="true">🏠</span> Übersicht</button>
+      <button data-tab="orders" class="tab" type="button"><span aria-hidden="true">📋</span> Aufträge</button>
+      <button data-tab="customers" class="tab" type="button"><span aria-hidden="true">👥</span> Kunden</button>
+      <button data-tab="quotes" class="tab" type="button"><span aria-hidden="true">📄</span> Angebote</button>
+      <button data-tab="discounts" class="tab" type="button"><span aria-hidden="true">🏷️</span> Rabatte</button>
+      <button data-tab="packages" class="tab" type="button"><span aria-hidden="true">📦</span> Pakete</button>
+    </nav>
+  </header>
+
+  <main class="app-main">
+    <p id="appError" class="error banner" role="alert" hidden></p>
+    <p id="appToast" class="toast" role="status" hidden></p>
+
+    <section id="tab-overview" class="tab-panel">
+      <div class="panel-head">
+        <div><h2>Übersicht</h2><p class="muted">Alles Wichtige auf einen Blick.</p></div>
+      </div>
+      <div class="kpi-grid" id="kpiGrid"></div>
+      <div class="overview-grid">
+        <article class="card">
+          <h3>⏰ Bald fällige Aufträge</h3>
+          <div id="dueList" class="mini-list"></div>
+        </article>
+        <article class="card">
+          <h3>🏷️ Aktive Rabatte</h3>
+          <div id="activeDiscounts" class="mini-list"></div>
+        </article>
+        <article class="card">
+          <h3>📦 Pakete &amp; Preise</h3>
+          <div id="overviewPackages" class="mini-list"></div>
+        </article>
+      </div>
+    </section>
+
+    <section id="tab-orders" class="tab-panel" hidden>
+      <div class="panel-head">
+        <div><h2>Aufträge</h2><p class="muted">Offene und erledigte Aufträge verwalten.</p></div>
+        <button class="btn btn-primary" data-add="orders" type="button">+ Neuer Auftrag</button>
+      </div>
+      <div class="toolbar">
+        <input type="search" class="search" data-search="orders" placeholder="Aufträge suchen …" aria-label="Aufträge suchen">
+        <select data-filter="orders" aria-label="Status filtern">
+          <option value="">Alle Status</option><option>offen</option><option>in Arbeit</option><option>erledigt</option><option>bezahlt</option>
+        </select>
+      </div>
+      <div id="list-orders" class="item-list"></div>
+    </section>
+
+    <section id="tab-customers" class="tab-panel" hidden>
+      <div class="panel-head">
+        <div><h2>Kunden</h2><p class="muted">Kontakte und Notizen zu deinen Kunden.</p></div>
+        <button class="btn btn-primary" data-add="customers" type="button">+ Neuer Kunde</button>
+      </div>
+      <div class="toolbar"><input type="search" class="search" data-search="customers" placeholder="Kunden suchen …" aria-label="Kunden suchen"></div>
+      <div id="list-customers" class="item-list"></div>
+    </section>
+
+    <section id="tab-quotes" class="tab-panel" hidden>
+      <div class="panel-head">
+        <div><h2>Angebote</h2><p class="muted">Angebote erstellen und nachverfolgen.</p></div>
+        <button class="btn btn-primary" data-add="quotes" type="button">+ Neues Angebot</button>
+      </div>
+      <div class="toolbar">
+        <input type="search" class="search" data-search="quotes" placeholder="Angebote suchen …" aria-label="Angebote suchen">
+        <select data-filter="quotes" aria-label="Status filtern">
+          <option value="">Alle Status</option><option>offen</option><option>angenommen</option><option>abgelehnt</option>
+        </select>
+      </div>
+      <div id="list-quotes" class="item-list"></div>
+    </section>
+
+    <section id="tab-discounts" class="tab-panel" hidden>
+      <div class="panel-head">
+        <div><h2>Rabatte</h2><p class="muted">Aktive Rabatte erscheinen automatisch auf sam-tech.tech.</p></div>
+        <button class="btn btn-primary" data-add="discounts" type="button">+ Neuer Rabatt</button>
+      </div>
+      <div id="list-discounts" class="item-list"></div>
+    </section>
+
+    <section id="tab-packages" class="tab-panel" hidden>
+      <div class="panel-head">
+        <div><h2>Pakete</h2><p class="muted">Preise ändern – die Website übernimmt sie live.</p></div>
+        <button class="btn btn-primary" data-add="packages" type="button">+ Neues Paket</button>
+      </div>
+      <div id="list-packages" class="item-list"></div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" id="bottomNav" aria-label="Mobile Navigation">
+    <button data-tab="overview" class="is-active" type="button"><span aria-hidden="true">🏠</span>Start</button>
+    <button data-tab="orders" type="button"><span aria-hidden="true">📋</span>Aufträge</button>
+    <button data-tab="customers" type="button"><span aria-hidden="true">👥</span>Kunden</button>
+    <button data-tab="quotes" type="button"><span aria-hidden="true">📄</span>Angebote</button>
+    <button data-tab="discounts" type="button"><span aria-hidden="true">🏷️</span>Rabatte</button>
+    <button data-tab="packages" type="button"><span aria-hidden="true">📦</span>Pakete</button>
+  </nav>
+</div>
+
+<!-- Formular-Dialog -->
+<div id="modalBackdrop" class="modal-backdrop" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-head">
+      <h3 id="modalTitle">Eintrag</h3>
+      <button class="icon-btn" id="modalClose" type="button" aria-label="Schließen">✕</button>
+    </div>
+    <form id="modalForm" novalidate>
+      <div id="modalFields"></div>
+      <p id="modalError" class="error" role="alert" hidden></p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="modalCancel">Abbrechen</button>
+        <button type="submit" class="btn btn-primary" id="modalSave">Speichern</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="loading" class="loading" hidden><span class="spinner" aria-hidden="true"></span> Lädt …</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="app.js"></script>
+</body>
+</html>

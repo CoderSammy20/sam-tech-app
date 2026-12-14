@@ -1,0 +1,502 @@
+'use strict';
+
+/* Sam Tech App – PWA Dashboard (Supabase) */
+const SUPABASE_URL = 'https://pqynauwrrkmgvauvaqyd.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_mrxaBN_mqDDRvtkpssW1UA_E0-nPusg';
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+
+const state = {
+  user: null,
+  packages: [], discounts: [], customers: [], orders: [], quotes: [],
+  search: {}, filter: {}
+};
+
+const TABLES = {
+  packages: { label: 'Paket', order: 'sort' },
+  discounts: { label: 'Rabatt', order: 'id' },
+  customers: { label: 'Kunde', order: 'name' },
+  orders: { label: 'Auftrag', order: 'id' },
+  quotes: { label: 'Angebot', order: 'id' }
+};
+
+/* ---------- Helfer ---------- */
+function esc(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function euro(cents) {
+  if (cents == null || cents === '') return '–';
+  return (Number(cents) / 100).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+}
+function euroInput(cents) {
+  if (cents == null) return '';
+  return (Number(cents) / 100).toFixed(2).replace('.', ',');
+}
+function parseEuro(v) {
+  if (v === '' || v == null) return null;
+  const n = Number(String(v).replace(/\s/g, '').replace('€', '').replace(',', '.'));
+  if (Number.isNaN(n)) return null;
+  return Math.round(n * 100);
+}
+function fmtDate(d) {
+  if (!d) return '';
+  const dt = new Date(d);
+  return Number.isNaN(dt) ? String(d) : dt.toLocaleDateString('de-DE');
+}
+function customerName(id) {
+  const c = state.customers.find(x => String(x.id) === String(id));
+  return c ? c.name : '';
+}
+function packageName(id) {
+  if (id == null) return 'Alle Pakete';
+  const p = state.packages.find(x => String(x.id) === String(id));
+  return p ? p.name : 'Paket #' + id;
+}
+function statusBadge(status) {
+  const map = {
+    'offen': 'amber', 'in Arbeit': '', 'erledigt': 'green', 'bezahlt': 'green',
+    'angenommen': 'green', 'abgelehnt': 'red'
+  };
+  return '<span class="badge ' + (map[status] || 'gray') + '">' + esc(status || 'offen') + '</span>';
+}
+function setLoading(on) { $('#loading').hidden = !on; }
+function showError(msg) {
+  const el = $('#appError');
+  el.textContent = msg || '';
+  el.hidden = !msg;
+}
+let toastTimer = null;
+function toast(msg) {
+  const el = $('#appToast');
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 3500);
+}
+function dbError(error, action) {
+  console.error(error);
+  const hint = /row-level security|permission/i.test(error.message || '')
+    ? ' Fehlende Berechtigung in Supabase (RLS-Policy für eingeloggte Nutzer prüfen).' : '';
+  showError(action + ' fehlgeschlagen: ' + error.message + hint);
+}
+
+/* ---------- Daten laden ---------- */
+async function loadAll() {
+  setLoading(true);
+  showError('');
+  try {
+    for (const table of Object.keys(TABLES)) {
+      const { data, error } = await sb.from(table).select('*').order(TABLES[table].order, { ascending: true });
+      if (error) { dbError(error, 'Laden (' + table + ')'); state[table] = []; }
+      else state[table] = data || [];
+    }
+    renderAll();
+  } finally { setLoading(false); }
+}
+
+/* ---------- Rendern ---------- */
+function renderAll() {
+  renderOverview();
+  renderOrders(); renderCustomers(); renderQuotes(); renderDiscounts(); renderPackages();
+}
+
+function renderOverview() {
+  const openOrders = state.orders.filter(o => o.status === 'offen' || o.status === 'in Arbeit');
+  const openQuotes = state.quotes.filter(q => q.status === 'offen');
+  const activeDiscounts = state.discounts.filter(d => d.active);
+  const openSum = openOrders.reduce((s, o) => s + (Number(o.price_cents) || 0), 0);
+  $('#kpiGrid').innerHTML =
+    kpi(openOrders.length, '📋 Offene Aufträge', '') +
+    kpi(openQuotes.length, '📄 Offene Angebote', 'amber') +
+    kpi(state.customers.length, '👥 Kunden', 'green') +
+    kpi(activeDiscounts.length, '🏷️ Aktive Rabatte', 'red') +
+    kpi(euro(openSum), '💶 Wert offener Aufträge', '');
+  const due = openOrders.filter(o => o.due_date)
+    .sort((a, b) => new Date(a.due_date) - new Date(b.due_date)).slice(0, 5);
+  $('#dueList').innerHTML = due.length ? due.map(o =>
+    '<div class="mini-row"><span><strong>' + esc(o.title) + '</strong><br><span class="muted">' +
+    esc(customerName(o.customer_id)) + '</span></span><span>' + fmtDate(o.due_date) + '</span></div>').join('')
+    : '<p class="muted">Keine fälligen Aufträge. 🎉</p>';
+  $('#activeDiscounts').innerHTML = activeDiscounts.length ? activeDiscounts.map(d =>
+    '<div class="mini-row"><span><strong>' + esc(d.name) + '</strong><br><span class="muted">' +
+    esc(packageName(d.package_id)) + (d.valid_until ? ' · bis ' + fmtDate(d.valid_until) : '') +
+    '</span></span><strong>' + d.percent + ' %</strong></div>').join('')
+    : '<p class="muted">Kein aktiver Rabatt.</p>';
+  const pkgs = state.packages.filter(p => p.active);
+  $('#overviewPackages').innerHTML = pkgs.length ? pkgs.map(p =>
+    '<div class="mini-row"><span><strong>' + esc(p.name) + '</strong></span><span>' +
+    euro(p.price_cents) + ' <span class="muted">' + esc(p.unit || '') + '</span></span></div>').join('')
+    : '<p class="muted">Keine aktiven Pakete.</p>';
+}
+function kpi(value, label, cls) {
+  return '<article class="kpi ' + cls + '"><div class="kpi-value">' + esc(value) +
+    '</div><div class="kpi-label">' + esc(label) + '</div></article>';
+}
+
+function matches(table, item, fields) {
+  const q = (state.search[table] || '').toLowerCase();
+  const f = state.filter[table] || '';
+  if (f && item.status !== f) return false;
+  if (!q) return true;
+  return fields.some(k => String(item[k] == null ? '' : item[k]).toLowerCase().includes(q)) ||
+    customerName(item.customer_id).toLowerCase().includes(q);
+}
+function emptyList(text) { return '<div class="empty">' + esc(text) + '</div>'; }
+function actions(table, id) {
+  return '<div class="item-actions">' +
+    '<button class="btn btn-secondary btn-small" data-edit="' + table + '" data-id="' + id + '" type="button">✏️ Bearbeiten</button>' +
+    '<button class="btn btn-danger btn-small" data-delete="' + table + '" data-id="' + id + '" type="button">🗑️ Löschen</button></div>';
+}
+
+function renderOrders() {
+  const items = state.orders.filter(o => matches('orders', o, ['title', 'status', 'notes']));
+  $('#list-orders').innerHTML = items.length ? items.map(o =>
+    '<article class="item"><div class="item-main"><div class="item-title">' + esc(o.title) + ' ' + statusBadge(o.status) + '</div>' +
+    '<div class="item-meta">' + esc(customerName(o.customer_id) || 'Kein Kunde') +
+    (o.due_date ? ' · fällig ' + fmtDate(o.due_date) : '') +
+    (o.notes ? '<br>' + esc(o.notes) : '') + '</div></div>' +
+    '<div class="item-price">' + euro(o.price_cents) + '</div>' + actions('orders', o.id) + '</article>').join('')
+    : emptyList('Keine Aufträge gefunden. Lege mit „+ Neuer Auftrag“ los.');
+}
+function renderCustomers() {
+  const items = state.customers.filter(c => matches('customers', c, ['name', 'email', 'phone', 'notes']));
+  $('#list-customers').innerHTML = items.length ? items.map(c =>
+    '<article class="item"><div class="item-main"><div class="item-title">👤 ' + esc(c.name) + '</div>' +
+    '<div class="item-meta">' + [c.email, c.phone].filter(Boolean).map(esc).join(' · ') +
+    (c.notes ? '<br>' + esc(c.notes) : '') + '</div></div>' + actions('customers', c.id) + '</article>').join('')
+    : emptyList('Keine Kunden gefunden. Lege mit „+ Neuer Kunde“ los.');
+}
+function renderQuotes() {
+  const items = state.quotes.filter(q => matches('quotes', q, ['title', 'status']));
+  $('#list-quotes').innerHTML = items.length ? items.map(q =>
+    '<article class="item"><div class="item-main"><div class="item-title">' + esc(q.title) + ' ' + statusBadge(q.status) + '</div>' +
+    '<div class="item-meta">' + esc(customerName(q.customer_id) || 'Kein Kunde') + '</div></div>' +
+    '<div class="item-price">' + euro(q.price_cents) + '</div>' +
+    '<div class="item-actions">' +
+    (q.status !== 'angenommen'
+      ? '<button class="btn btn-primary btn-small" data-convert="' + q.id + '" type="button">➡️ Auftrag</button>' : '') +
+    '<button class="btn btn-secondary btn-small" data-edit="quotes" data-id="' + q.id + '" type="button">✏️ Bearbeiten</button>' +
+    '<button class="btn btn-danger btn-small" data-delete="quotes" data-id="' + q.id + '" type="button">🗑️ Löschen</button></div></article>').join('')
+    : emptyList('Keine Angebote gefunden. Lege mit „+ Neues Angebot“ los.');
+}
+function renderDiscounts() {
+  $('#list-discounts').innerHTML = state.discounts.length ? state.discounts.map(d =>
+    '<article class="item"><div class="item-main"><div class="item-title">🏷️ ' + esc(d.name) + ' ' +
+    (d.active ? '<span class="badge green">aktiv</span>' : '<span class="badge gray">aus</span>') + '</div>' +
+    '<div class="item-meta">' + esc(packageName(d.package_id)) +
+    (d.valid_until ? ' · gültig bis ' + fmtDate(d.valid_until) : ' · ohne Enddatum') + '</div></div>' +
+    '<div class="stepper" aria-label="Rabatt anpassen">' +
+    '<button data-step="-5" data-id="' + d.id + '" type="button" aria-label="5 Prozent weniger">−</button>' +
+    '<span class="step-value">' + d.percent + ' %</span>' +
+    '<button data-step="5" data-id="' + d.id + '" type="button" aria-label="5 Prozent mehr">+</button></div>' +
+    '<label class="switch" title="Rabatt an/aus"><input type="checkbox" data-toggle-discount="' + d.id + '"' +
+    (d.active ? ' checked' : '') + '><span></span></label>' +
+    actions('discounts', d.id) + '</article>').join('')
+    : emptyList('Keine Rabatte. Lege mit „+ Neuer Rabatt“ einen an.');
+}
+function renderPackages() {
+  $('#list-packages').innerHTML = state.packages.length ? state.packages.map(p =>
+    '<article class="item"><div class="item-main"><div class="item-title">📦 ' + esc(p.name) + ' ' +
+    (p.active ? '<span class="badge green">aktiv</span>' : '<span class="badge gray">aus</span>') + '</div>' +
+    '<div class="item-meta">' + esc(p.description || '') + '</div></div>' +
+    '<div class="item-price">' + euro(p.price_cents) + ' <span class="unit">' + esc(p.unit || '') + '</span></div>' +
+    '<label class="switch" title="Paket an/aus"><input type="checkbox" data-toggle-package="' + p.id + '"' +
+    (p.active ? ' checked' : '') + '><span></span></label>' +
+    actions('packages', p.id) + '</article>').join('')
+    : emptyList('Keine Pakete. Lege mit „+ Neues Paket“ eins an.');
+}
+
+/* ---------- Formulare ---------- */
+function field(name, label, type, value, extra) {
+  return '<label>' + esc(label) + '<input name="' + name + '" type="' + type + '" value="' +
+    esc(value == null ? '' : value) + '" ' + (extra || '') + '></label>';
+}
+function selectField(name, label, options, value) {
+  return '<label>' + esc(label) + '<select name="' + name + '">' + options.map(o =>
+    '<option value="' + esc(o.value) + '"' + (String(o.value) === String(value == null ? '' : value) ? ' selected' : '') +
+    '>' + esc(o.label) + '</option>').join('') + '</select></label>';
+}
+function checkField(name, label, checked) {
+  return '<label class="field-check"><input type="checkbox" name="' + name + '"' +
+    (checked ? ' checked' : '') + '> ' + esc(label) + '</label>';
+}
+function customerOptions() {
+  return [{ value: '', label: '— Kein Kunde —' }]
+    .concat(state.customers.map(c => ({ value: c.id, label: c.name })));
+}
+function packageOptions() {
+  return [{ value: '', label: 'Alle Pakete' }]
+    .concat(state.packages.map(p => ({ value: p.id, label: p.name })));
+}
+
+function formFields(table, item) {
+  const it = item || {};
+  if (table === 'packages') return [
+    field('name', 'Name *', 'text', it.name, 'required'),
+    field('price', 'Preis in Euro *', 'text', euroInput(it.price_cents), 'required inputmode="decimal" placeholder="150,00"'),
+    field('unit', 'Einheit', 'text', it.unit || 'einmalig', 'placeholder="einmalig / pro Stunde / pro Monat"'),
+    '<label>Beschreibung<textarea name="description">' + esc(it.description || '') + '</textarea></label>',
+    field('sort', 'Reihenfolge (Sortierung)', 'number', it.sort == null ? state.packages.length + 1 : it.sort),
+    checkField('active', 'Aktiv (auf Website sichtbar)', it.active !== false)
+  ].join('');
+  if (table === 'discounts') return [
+    field('name', 'Name *', 'text', it.name, 'required placeholder="Winter Sale"'),
+    field('percent', 'Rabatt in Prozent *', 'number', it.percent == null ? 10 : it.percent, 'required min="0" max="100" step="1"'),
+    selectField('package_id', 'Gilt für', packageOptions(), it.package_id),
+    field('valid_until', 'Gültig bis (optional)', 'date', it.valid_until || ''),
+    checkField('active', 'Aktiv', it.active !== false)
+  ].join('');
+  if (table === 'customers') return [
+    field('name', 'Name *', 'text', it.name, 'required'),
+    field('email', 'E-Mail', 'email', it.email),
+    field('phone', 'Telefon', 'tel', it.phone),
+    '<label>Notizen<textarea name="notes">' + esc(it.notes || '') + '</textarea></label>'
+  ].join('');
+  if (table === 'orders') return [
+    field('title', 'Titel *', 'text', it.title, 'required'),
+    selectField('customer_id', 'Kunde', customerOptions(), it.customer_id),
+    selectField('status', 'Status', ['offen', 'in Arbeit', 'erledigt', 'bezahlt'].map(s => ({ value: s, label: s })), it.status || 'offen'),
+    field('price', 'Preis in Euro', 'text', euroInput(it.price_cents), 'inputmode="decimal" placeholder="150,00"'),
+    field('due_date', 'Fällig am', 'date', it.due_date || ''),
+    '<label>Notizen<textarea name="notes">' + esc(it.notes || '') + '</textarea></label>'
+  ].join('');
+  if (table === 'quotes') return [
+    field('title', 'Titel *', 'text', it.title, 'required'),
+    selectField('customer_id', 'Kunde', customerOptions(), it.customer_id),
+    selectField('status', 'Status', ['offen', 'angenommen', 'abgelehnt'].map(s => ({ value: s, label: s })), it.status || 'offen'),
+    field('price', 'Preis in Euro', 'text', euroInput(it.price_cents), 'inputmode="decimal" placeholder="150,00"')
+  ].join('');
+  return '';
+}
+
+function readForm(table, form) {
+  const fd = new FormData(form);
+  const get = n => { const v = fd.get(n); return v == null ? '' : String(v).trim(); };
+  const orNull = v => v === '' ? null : v;
+  if (table === 'packages') return {
+    name: get('name'), price_cents: parseEuro(get('price')), unit: get('unit') || 'einmalig',
+    description: get('description'), sort: Number(get('sort')) || 0, active: fd.has('active')
+  };
+  if (table === 'discounts') return {
+    name: get('name'), percent: Math.min(100, Math.max(0, Number(get('percent')) || 0)),
+    package_id: orNull(get('package_id')), valid_until: orNull(get('valid_until')), active: fd.has('active')
+  };
+  if (table === 'customers') return {
+    name: get('name'), email: orNull(get('email')), phone: orNull(get('phone')), notes: get('notes')
+  };
+  if (table === 'orders') return {
+    title: get('title'), customer_id: orNull(get('customer_id')), status: get('status') || 'offen',
+    price_cents: parseEuro(get('price')), due_date: orNull(get('due_date')), notes: get('notes')
+  };
+  if (table === 'quotes') return {
+    title: get('title'), customer_id: orNull(get('customer_id')), status: get('status') || 'offen',
+    price_cents: parseEuro(get('price'))
+  };
+  return {};
+}
+
+let modalTable = null;
+let modalId = null;
+function openModal(table, item) {
+  modalTable = table;
+  modalId = item ? item.id : null;
+  $('#modalTitle').textContent = (item ? 'Bearbeiten: ' : 'Neu: ') + TABLES[table].label;
+  $('#modalFields').innerHTML = formFields(table, item);
+  $('#modalError').hidden = true;
+  $('#modalBackdrop').hidden = false;
+  const first = $('#modalFields input, #modalFields select, #modalFields textarea');
+  if (first) first.focus();
+}
+function closeModal() { $('#modalBackdrop').hidden = true; modalTable = null; modalId = null; }
+
+async function saveModal(ev) {
+  ev.preventDefault();
+  const payload = readForm(modalTable, ev.target);
+  const errEl = $('#modalError');
+  const required = payload.name || payload.title;
+  if (!required) { errEl.textContent = 'Bitte einen Namen/Titel eingeben.'; errEl.hidden = false; return; }
+  if ((modalTable === 'packages') && payload.price_cents == null) {
+    errEl.textContent = 'Bitte einen gültigen Preis in Euro eingeben.'; errEl.hidden = false; return;
+  }
+  $('#modalSave').disabled = true;
+  try {
+    const query = modalId
+      ? sb.from(modalTable).update(payload).eq('id', modalId)
+      : sb.from(modalTable).insert(payload);
+    const { error } = await query;
+    if (error) { errEl.textContent = 'Speichern fehlgeschlagen: ' + error.message; errEl.hidden = false; return; }
+    closeModal();
+    toast('✅ ' + TABLES[modalTable].label + ' gespeichert.');
+    await loadAll();
+  } finally { $('#modalSave').disabled = false; }
+}
+
+async function deleteItem(table, id) {
+  const item = state[table].find(x => String(x.id) === String(id));
+  const name = item ? (item.name || item.title) : id;
+  if (!window.confirm(TABLES[table].label + ' „' + name + '“ wirklich löschen?')) return;
+  const { error } = await sb.from(table).delete().eq('id', id);
+  if (error) { dbError(error, 'Löschen'); return; }
+  toast('🗑️ ' + TABLES[table].label + ' gelöscht.');
+  await loadAll();
+}
+
+async function updateRow(table, id, payload, msg) {
+  const { error } = await sb.from(table).update(payload).eq('id', id);
+  if (error) { dbError(error, 'Aktualisieren'); await loadAll(); return; }
+  if (msg) toast(msg);
+  await loadAll();
+}
+
+/* ---------- Tabs ---------- */
+function switchTab(tab) {
+  $$('#tabs .tab, #bottomNav button').forEach(b =>
+    b.classList.toggle('is-active', b.dataset.tab === tab));
+  ['overview', 'orders', 'customers', 'quotes', 'discounts', 'packages'].forEach(t => {
+    $('#tab-' + t).hidden = t !== tab;
+  });
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+/* ---------- Auth ---------- */
+function showLogin() {
+  $('#loginView').hidden = false;
+  $('#appView').hidden = true;
+}
+function showApp(user) {
+  state.user = user;
+  $('#loginView').hidden = true;
+  $('#appView').hidden = false;
+  $('#userEmail').textContent = user && user.email ? user.email : '';
+  loadAll();
+}
+async function handleLogin(ev) {
+  ev.preventDefault();
+  const errEl = $('#loginError');
+  errEl.hidden = true;
+  $('#loginBtn').disabled = true;
+  try {
+    const { data, error } = await sb.auth.signInWithPassword({
+      email: $('#loginEmail').value.trim(),
+      password: $('#loginPassword').value
+    });
+    if (error) {
+      errEl.textContent = 'Anmeldung fehlgeschlagen: ' + error.message;
+      errEl.hidden = false;
+      return;
+    }
+    showApp(data.user);
+  } finally { $('#loginBtn').disabled = false; }
+}
+
+/* ---------- Events ---------- */
+function bindEvents() {
+  $('#loginForm').addEventListener('submit', handleLogin);
+  $('#registerBtn').addEventListener('click', async () => {
+    const errEl = $('#loginError');
+    errEl.hidden = true;
+    const { data, error } = await sb.auth.signUp({
+      email: $('#loginEmail').value.trim(),
+      password: $('#loginPassword').value
+    });
+    if (error) {
+      errEl.textContent = 'Registrierung fehlgeschlagen: ' + error.message;
+      errEl.hidden = false;
+      return;
+    }
+    errEl.textContent = 'Konto erstellt. Bitte E-Mail bestätigen, dann anmelden.';
+    errEl.hidden = false;
+    if (data.session) showApp(data.user);
+  });
+  $('#logoutBtn').addEventListener('click', async () => {
+    await sb.auth.signOut();
+    state.user = null;
+    showLogin();
+  });
+  $('#refreshBtn').addEventListener('click', loadAll);
+  $$('#tabs .tab, #bottomNav button').forEach(b =>
+    b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  $$('[data-add]').forEach(b => b.addEventListener('click', () => openModal(b.dataset.add, null)));
+  $$('[data-search]').forEach(inp => inp.addEventListener('input', () => {
+    state.search[inp.dataset.search] = inp.value;
+    renderAll();
+  }));
+  $$('[data-filter]').forEach(sel => sel.addEventListener('change', () => {
+    state.filter[sel.dataset.filter] = sel.value;
+    renderAll();
+  }));
+  $('#modalForm').addEventListener('submit', saveModal);
+  $('#modalClose').addEventListener('click', closeModal);
+  $('#modalCancel').addEventListener('click', closeModal);
+  $('#modalBackdrop').addEventListener('click', ev => {
+    if (ev.target === ev.currentTarget) closeModal();
+  });
+  document.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape' && !$('#modalBackdrop').hidden) closeModal();
+  });
+
+  document.addEventListener('click', async ev => {
+    const edit = ev.target.closest('[data-edit]');
+    if (edit) {
+      const item = state[edit.dataset.edit].find(x => String(x.id) === String(edit.dataset.id));
+      openModal(edit.dataset.edit, item);
+      return;
+    }
+    const del = ev.target.closest('[data-delete]');
+    if (del) { deleteItem(del.dataset.delete, del.dataset.id); return; }
+    const step = ev.target.closest('[data-step]');
+    if (step) {
+      const d = state.discounts.find(x => String(x.id) === String(step.dataset.id));
+      if (!d) return;
+      const percent = Math.min(100, Math.max(0, d.percent + Number(step.dataset.step)));
+      updateRow('discounts', d.id, { percent }, '🏷️ ' + d.name + ': ' + percent + ' %');
+      return;
+    }
+    const convert = ev.target.closest('[data-convert]');
+    if (convert) {
+      const q = state.quotes.find(x => String(x.id) === String(convert.dataset.convert));
+      if (!q || !window.confirm('Angebot „' + q.title + '“ in einen Auftrag umwandeln?')) return;
+      const { error } = await sb.from('orders').insert({
+        customer_id: q.customer_id, title: q.title, status: 'offen', price_cents: q.price_cents
+      });
+      if (error) { dbError(error, 'Umwandeln'); return; }
+      await sb.from('quotes').update({ status: 'angenommen' }).eq('id', q.id);
+      toast('✅ Auftrag aus Angebot erstellt.');
+      await loadAll();
+      switchTab('orders');
+    }
+  });
+
+  document.addEventListener('change', ev => {
+    const td = ev.target.closest('[data-toggle-discount]');
+    if (td) {
+      updateRow('discounts', td.dataset.toggleDiscount, { active: td.checked },
+        td.checked ? '🏷️ Rabatt aktiviert.' : '🏷️ Rabatt deaktiviert.');
+      return;
+    }
+    const tp = ev.target.closest('[data-toggle-package]');
+    if (tp) {
+      updateRow('packages', tp.dataset.togglePackage, { active: tp.checked },
+        tp.checked ? '📦 Paket aktiviert.' : '📦 Paket deaktiviert.');
+    }
+  });
+}
+
+/* ---------- Start ---------- */
+async function init() {
+  bindEvents();
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service Worker:', err));
+  }
+  const { data } = await sb.auth.getSession();
+  if (data && data.session && data.session.user) showApp(data.session.user);
+  else showLogin();
+  sb.auth.onAuthStateChange((_event, session) => {
+    if (!session) { state.user = null; showLogin(); }
+  });
+}
+document.addEventListener('DOMContentLoaded', init);
