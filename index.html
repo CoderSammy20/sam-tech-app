@@ -68,6 +68,7 @@
     </div>
     <nav class="tabs" id="tabs" aria-label="Hauptnavigation">
       <button data-tab="overview" class="tab is-active" type="button"><span aria-hidden="true">🏠</span> Übersicht</button>
+      <button data-tab="requests" class="tab" type="button"><span aria-hidden="true">📥</span> Anfragen</button>
       <button data-tab="orders" class="tab" type="button"><span aria-hidden="true">📋</span> Aufträge</button>
       <button data-tab="customers" class="tab" type="button"><span aria-hidden="true">👥</span> Kunden</button>
       <button data-tab="quotes" class="tab" type="button"><span aria-hidden="true">📄</span> Angebote</button>
@@ -87,6 +88,10 @@
       <div class="kpi-grid" id="kpiGrid"></div>
       <div class="overview-grid">
         <article class="card">
+          <h3>📥 Neue Anfragen</h3>
+          <div id="newRequests" class="mini-list"></div>
+        </article>
+        <article class="card">
           <h3>⏰ Bald fällige Aufträge</h3>
           <div id="dueList" class="mini-list"></div>
         </article>
@@ -99,6 +104,19 @@
           <div id="overviewPackages" class="mini-list"></div>
         </article>
       </div>
+    </section>
+
+    <section id="tab-requests" class="tab-panel" hidden>
+      <div class="panel-head">
+        <div><h2>📥 Anfragen</h2><p class="muted">Nachrichten aus dem Kontaktformular auf sam-tech.tech.</p></div>
+      </div>
+      <div class="toolbar">
+        <input type="search" class="search" data-search="requests" placeholder="Anfragen suchen …" aria-label="Anfragen suchen">
+        <select data-filter="requests" aria-label="Status filtern">
+          <option value="">Alle Status</option><option>neu</option><option>gelesen</option><option>erledigt</option>
+        </select>
+      </div>
+      <div id="list-requests" class="item-list"></div>
     </section>
 
     <section id="tab-orders" class="tab-panel" hidden>
@@ -157,6 +175,7 @@
 
   <nav class="bottom-nav" id="bottomNav" aria-label="Mobile Navigation">
     <button data-tab="overview" class="is-active" type="button"><span aria-hidden="true">🏠</span>Start</button>
+    <button data-tab="requests" type="button"><span aria-hidden="true">📥</span>Anfragen</button>
     <button data-tab="orders" type="button"><span aria-hidden="true">📋</span>Aufträge</button>
     <button data-tab="customers" type="button"><span aria-hidden="true">👥</span>Kunden</button>
     <button data-tab="quotes" type="button"><span aria-hidden="true">📄</span>Angebote</button>

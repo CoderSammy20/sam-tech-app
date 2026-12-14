@@ -10,7 +10,7 @@ const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 
 const state = {
   user: null,
-  packages: [], discounts: [], customers: [], orders: [], quotes: [],
+  packages: [], discounts: [], customers: [], orders: [], quotes: [], requests: [],
   search: {}, filter: {}
 };
 
@@ -19,7 +19,8 @@ const TABLES = {
   discounts: { label: 'Rabatt', order: 'id' },
   customers: { label: 'Kunde', order: 'name' },
   orders: { label: 'Auftrag', order: 'id' },
-  quotes: { label: 'Angebot', order: 'id' }
+  quotes: { label: 'Angebot', order: 'id' },
+  requests: { label: 'Anfrage', order: 'created_at', ascending: false }
 };
 
 /* ---------- Helfer ---------- */
@@ -47,6 +48,12 @@ function fmtDate(d) {
   const dt = new Date(d);
   return Number.isNaN(dt) ? String(d) : dt.toLocaleDateString('de-DE');
 }
+function fmtDateTime(d) {
+  if (!d) return '';
+  const dt = new Date(d);
+  return Number.isNaN(dt) ? String(d)
+    : dt.toLocaleDateString('de-DE') + ', ' + dt.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr';
+}
 function customerName(id) {
   const c = state.customers.find(x => String(x.id) === String(id));
   return c ? c.name : '';
@@ -59,7 +66,8 @@ function packageName(id) {
 function statusBadge(status) {
   const map = {
     'offen': 'amber', 'in Arbeit': '', 'erledigt': 'green', 'bezahlt': 'green',
-    'angenommen': 'green', 'abgelehnt': 'red'
+    'angenommen': 'green', 'abgelehnt': 'red',
+    'neu': 'red', 'gelesen': 'amber'
   };
   return '<span class="badge ' + (map[status] || 'gray') + '">' + esc(status || 'offen') + '</span>';
 }
@@ -90,7 +98,8 @@ async function loadAll() {
   showError('');
   try {
     for (const table of Object.keys(TABLES)) {
-      const { data, error } = await sb.from(table).select('*').order(TABLES[table].order, { ascending: true });
+      const { data, error } = await sb.from(table).select('*')
+        .order(TABLES[table].order, { ascending: TABLES[table].ascending !== false });
       if (error) { dbError(error, 'Laden (' + table + ')'); state[table] = []; }
       else state[table] = data || [];
     }
@@ -101,7 +110,7 @@ async function loadAll() {
 /* ---------- Rendern ---------- */
 function renderAll() {
   renderOverview();
-  renderOrders(); renderCustomers(); renderQuotes(); renderDiscounts(); renderPackages();
+  renderRequests(); renderOrders(); renderCustomers(); renderQuotes(); renderDiscounts(); renderPackages();
 }
 
 function renderOverview() {
@@ -109,12 +118,19 @@ function renderOverview() {
   const openQuotes = state.quotes.filter(q => q.status === 'offen');
   const activeDiscounts = state.discounts.filter(d => d.active);
   const openSum = openOrders.reduce((s, o) => s + (Number(o.price_cents) || 0), 0);
+  const newRequests = state.requests.filter(r => (r.status || 'neu') === 'neu');
   $('#kpiGrid').innerHTML =
+    kpi(newRequests.length, '📥 Neue Anfragen', 'red') +
     kpi(openOrders.length, '📋 Offene Aufträge', '') +
     kpi(openQuotes.length, '📄 Offene Angebote', 'amber') +
     kpi(state.customers.length, '👥 Kunden', 'green') +
     kpi(activeDiscounts.length, '🏷️ Aktive Rabatte', 'red') +
     kpi(euro(openSum), '💶 Wert offener Aufträge', '');
+  $('#newRequests').innerHTML = newRequests.length ? newRequests.slice(0, 5).map(r =>
+    '<div class="mini-row"><span><strong>' + esc(r.subject || 'Anfrage') + '</strong><br><span class="muted">' +
+    esc(r.name || '') + (r.email ? ' · ' + esc(r.email) : '') + '</span></span><span>' +
+    fmtDate(r.created_at) + '</span></div>').join('')
+    : '<p class="muted">Keine neuen Anfragen. 🎉</p>';
   const due = openOrders.filter(o => o.due_date)
     .sort((a, b) => new Date(a.due_date) - new Date(b.due_date)).slice(0, 5);
   $('#dueList').innerHTML = due.length ? due.map(o =>
@@ -152,6 +168,30 @@ function actions(table, id) {
     '<button class="btn btn-danger btn-small" data-delete="' + table + '" data-id="' + id + '" type="button">🗑️ Löschen</button></div>';
 }
 
+function renderRequests() {
+  const items = state.requests.filter(r =>
+    matches('requests', r, ['name', 'email', 'phone', 'subject', 'message', 'status']));
+  $('#list-requests').innerHTML = items.length ? items.map(r => {
+    const status = r.status || 'neu';
+    const contact = [r.email, r.phone].filter(Boolean).map(esc).join(' · ');
+    return '<article class="item"><div class="item-main">' +
+      '<div class="item-title">📥 ' + esc(r.subject || 'Anfrage') + ' ' + statusBadge(status) + '</div>' +
+      '<div class="item-meta"><strong>' + esc(r.name || 'Unbekannt') + '</strong>' +
+      (contact ? ' · ' + contact : '') +
+      (r.created_at ? '<br>' + fmtDateTime(r.created_at) : '') +
+      (r.message ? '<br><span class="request-message">' + esc(r.message) + '</span>' : '') +
+      '</div></div>' +
+      '<div class="item-actions">' +
+      '<select class="request-status" data-request-status="' + r.id + '" aria-label="Status der Anfrage ändern">' +
+      ['neu', 'gelesen', 'erledigt'].map(s =>
+        '<option value="' + s + '"' + (s === status ? ' selected' : '') + '>' + s + '</option>').join('') +
+      '</select>' +
+      '<button class="btn btn-primary btn-small" data-request-customer="' + r.id + '" type="button">👤 Als Kunde übernehmen</button>' +
+      '<button class="btn btn-danger btn-small" data-delete="requests" data-id="' + r.id + '" type="button">🗑️ Löschen</button>' +
+      '</div></article>';
+  }).join('')
+    : emptyList('Keine Anfragen gefunden. Neue Nachrichten aus dem Kontaktformular erscheinen hier.');
+}
 function renderOrders() {
   const items = state.orders.filter(o => matches('orders', o, ['title', 'status', 'notes']));
   $('#list-orders').innerHTML = items.length ? items.map(o =>
@@ -337,7 +377,7 @@ async function saveModal(ev) {
 
 async function deleteItem(table, id) {
   const item = state[table].find(x => String(x.id) === String(id));
-  const name = item ? (item.name || item.title) : id;
+  const name = item ? (item.name || item.title || item.subject) : id;
   if (!window.confirm(TABLES[table].label + ' „' + name + '“ wirklich löschen?')) return;
   const { error } = await sb.from(table).delete().eq('id', id);
   if (error) { dbError(error, 'Löschen'); return; }
@@ -356,7 +396,7 @@ async function updateRow(table, id, payload, msg) {
 function switchTab(tab) {
   $$('#tabs .tab, #bottomNav button').forEach(b =>
     b.classList.toggle('is-active', b.dataset.tab === tab));
-  ['overview', 'orders', 'customers', 'quotes', 'discounts', 'packages'].forEach(t => {
+  ['overview', 'requests', 'orders', 'customers', 'quotes', 'discounts', 'packages'].forEach(t => {
     $('#tab-' + t).hidden = t !== tab;
   });
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -470,6 +510,22 @@ function bindEvents() {
       updateRow('discounts', d.id, { percent }, '🏷️ ' + d.name + ': ' + percent + ' %');
       return;
     }
+    const requestCustomer = ev.target.closest('[data-request-customer]');
+    if (requestCustomer) {
+      const r = state.requests.find(x => String(x.id) === String(requestCustomer.dataset.requestCustomer));
+      if (!r || !window.confirm('Anfrage von „' + (r.name || 'Unbekannt') + '“ als Kunde übernehmen?')) return;
+      const notes = [r.subject ? 'Betreff: ' + r.subject : '', r.message || '']
+        .filter(Boolean).join('\n');
+      const { error } = await sb.from('customers').insert({
+        name: r.name || 'Unbekannt', email: r.email || null, phone: r.phone || null, notes
+      });
+      if (error) { dbError(error, 'Kunde übernehmen'); return; }
+      await sb.from('requests').update({ status: 'erledigt' }).eq('id', r.id);
+      toast('✅ Kunde aus Anfrage erstellt.');
+      await loadAll();
+      switchTab('customers');
+      return;
+    }
     const convert = ev.target.closest('[data-convert]');
     if (convert) {
       const q = state.quotes.find(x => String(x.id) === String(convert.dataset.convert));
@@ -486,6 +542,12 @@ function bindEvents() {
   });
 
   document.addEventListener('change', ev => {
+    const rs = ev.target.closest('[data-request-status]');
+    if (rs) {
+      updateRow('requests', rs.dataset.requestStatus, { status: rs.value },
+        '📥 Anfrage als „' + rs.value + '“ markiert.');
+      return;
+    }
     const td = ev.target.closest('[data-toggle-discount]');
     if (td) {
       updateRow('discounts', td.dataset.toggleDiscount, { active: td.checked },
