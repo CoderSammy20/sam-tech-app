@@ -420,6 +420,12 @@ function bindEvents() {
     errEl.textContent = error ? 'Fehler: ' + error.message : 'Passwort-Mail geschickt. Bitte Postfach prüfen.';
     errEl.hidden = false;
   });
+  $('#passwordBtn').addEventListener('click', async () => {
+    const pw = prompt('Neues Passwort eingeben (mind. 6 Zeichen):');
+    if (!pw) return;
+    const { error } = await sb.auth.updateUser({ password: pw });
+    alert(error ? 'Fehler: ' + error.message : 'Passwort geändert. Bitte merken / speichern.');
+  });
   $('#logoutBtn').addEventListener('click', async () => {
     await sb.auth.signOut();
     state.user = null;
