@@ -74,6 +74,7 @@
       <button data-tab="quotes" class="tab" type="button"><span aria-hidden="true">📄</span> Angebote</button>
       <button data-tab="discounts" class="tab" type="button"><span aria-hidden="true">🏷️</span> Rabatte</button>
       <button data-tab="packages" class="tab" type="button"><span aria-hidden="true">📦</span> Pakete</button>
+      <button data-tab="news" class="tab" type="button"><span aria-hidden="true">📰</span> Neuigkeiten</button>
     </nav>
   </header>
 
@@ -164,6 +165,20 @@
       <div id="list-discounts" class="item-list"></div>
     </section>
 
+    <section id="tab-news" class="tab-panel" hidden>
+      <div class="panel-head">
+        <div><h2>📰 Neuigkeiten</h2><p class="muted">Karten für „Aus dem Maschinenraum“ auf sam-tech.tech verwalten.</p></div>
+        <button class="btn btn-primary" data-add="news" type="button">+ Neue Neuigkeit</button>
+      </div>
+      <div class="toolbar">
+        <input type="search" class="search" data-search="news" placeholder="Neuigkeiten suchen …" aria-label="Neuigkeiten suchen">
+        <select data-filter="news" aria-label="Kategorie filtern">
+          <option value="">Alle Kategorien</option><option>Aktion</option><option>Meilenstein</option><option>Neuheit</option><option>Karriere</option>
+        </select>
+      </div>
+      <div id="list-news" class="item-list"></div>
+    </section>
+
     <section id="tab-packages" class="tab-panel" hidden>
       <div class="panel-head">
         <div><h2>Pakete</h2><p class="muted">Preise ändern – die Website übernimmt sie live.</p></div>
@@ -181,6 +196,7 @@
     <button data-tab="quotes" type="button"><span aria-hidden="true">📄</span>Angebote</button>
     <button data-tab="discounts" type="button"><span aria-hidden="true">🏷️</span>Rabatte</button>
     <button data-tab="packages" type="button"><span aria-hidden="true">📦</span>Pakete</button>
+    <button data-tab="news" type="button"><span aria-hidden="true">📰</span>News</button>
   </nav>
 </div>
 

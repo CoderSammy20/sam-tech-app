@@ -10,7 +10,7 @@ const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 
 const state = {
   user: null,
-  packages: [], discounts: [], customers: [], orders: [], quotes: [], requests: [],
+  packages: [], discounts: [], customers: [], orders: [], quotes: [], requests: [], news: [],
   search: {}, filter: {}
 };
 
@@ -20,7 +20,8 @@ const TABLES = {
   customers: { label: 'Kunde', order: 'name' },
   orders: { label: 'Auftrag', order: 'id' },
   quotes: { label: 'Angebot', order: 'id' },
-  requests: { label: 'Anfrage', order: 'created_at', ascending: false }
+  requests: { label: 'Anfrage', order: 'created_at', ascending: false },
+  news: { label: 'Neuigkeit', order: 'sort' }
 };
 
 /* ---------- Helfer ---------- */
@@ -110,7 +111,7 @@ async function loadAll() {
 /* ---------- Rendern ---------- */
 function renderAll() {
   renderOverview();
-  renderRequests(); renderOrders(); renderCustomers(); renderQuotes(); renderDiscounts(); renderPackages();
+  renderRequests(); renderNews(); renderOrders(); renderCustomers(); renderQuotes(); renderDiscounts(); renderPackages();
 }
 
 function renderOverview() {
@@ -156,7 +157,7 @@ function kpi(value, label, cls) {
 function matches(table, item, fields) {
   const q = (state.search[table] || '').toLowerCase();
   const f = state.filter[table] || '';
-  if (f && item.status !== f) return false;
+  if (f && (table === 'news' ? item.category : item.status) !== f) return false;
   if (!q) return true;
   return fields.some(k => String(item[k] == null ? '' : item[k]).toLowerCase().includes(q)) ||
     customerName(item.customer_id).toLowerCase().includes(q);
@@ -191,6 +192,19 @@ function renderRequests() {
       '</div></article>';
   }).join('')
     : emptyList('Keine Anfragen gefunden. Neue Nachrichten aus dem Kontaktformular erscheinen hier.');
+}
+function renderNews() {
+  const items = state.news.filter(n => matches('news', n, ['category', 'title', 'body', 'date_label']));
+  $('#list-news').innerHTML = items.length ? items.map(n =>
+    '<article class="item"><div class="item-main"><div class="item-title">📰 ' + esc(n.title) + ' ' +
+    (n.active ? '<span class="badge green">aktiv</span>' : '<span class="badge gray">aus</span>') + '</div>' +
+    '<div class="item-meta"><strong>' + esc(n.category || 'Neuheit') + '</strong>' +
+    (n.date_label ? ' · ' + esc(n.date_label) : '') + ' · Sortierung ' + esc(n.sort == null ? 0 : n.sort) +
+    (n.body ? '<br><span class="request-message">' + esc(n.body) + '</span>' : '') + '</div></div>' +
+    '<label class="switch" title="Neuigkeit an/aus"><input type="checkbox" data-toggle-news="' + n.id + '"' +
+    (n.active ? ' checked' : '') + '><span></span></label>' +
+    actions('news', n.id) + '</article>').join('')
+    : emptyList('Keine Neuigkeiten gefunden. Lege mit „+ Neue Neuigkeit“ eine an.');
 }
 function renderOrders() {
   const items = state.orders.filter(o => matches('orders', o, ['title', 'status', 'notes']));
@@ -310,6 +324,14 @@ function formFields(table, item) {
     selectField('status', 'Status', ['offen', 'angenommen', 'abgelehnt'].map(s => ({ value: s, label: s })), it.status || 'offen'),
     field('price', 'Preis in Euro', 'text', euroInput(it.price_cents), 'inputmode="decimal" placeholder="150,00"')
   ].join('');
+  if (table === 'news') return [
+    selectField('category', 'Kategorie', ['Aktion', 'Meilenstein', 'Neuheit', 'Karriere'].map(c => ({ value: c, label: c })), it.category || 'Neuheit'),
+    field('title', 'Titel *', 'text', it.title, 'required'),
+    '<label>Text<textarea name="body" required>' + esc(it.body || '') + '</textarea></label>',
+    field('date_label', 'Datum-Label', 'text', it.date_label || '', 'placeholder="Dez. 2026"'),
+    field('sort', 'Sortierung', 'number', it.sort == null ? state.news.length + 1 : it.sort),
+    checkField('active', 'Aktiv (auf Website sichtbar)', it.active !== false)
+  ].join('');
   return '';
 }
 
@@ -335,6 +357,10 @@ function readForm(table, form) {
   if (table === 'quotes') return {
     title: get('title'), customer_id: orNull(get('customer_id')), status: get('status') || 'offen',
     price_cents: parseEuro(get('price'))
+  };
+  if (table === 'news') return {
+    category: get('category') || 'Neuheit', title: get('title'), body: get('body'),
+    date_label: get('date_label'), sort: Number(get('sort')) || 0, active: fd.has('active')
   };
   return {};
 }
@@ -396,7 +422,7 @@ async function updateRow(table, id, payload, msg) {
 function switchTab(tab) {
   $$('#tabs .tab, #bottomNav button').forEach(b =>
     b.classList.toggle('is-active', b.dataset.tab === tab));
-  ['overview', 'requests', 'orders', 'customers', 'quotes', 'discounts', 'packages'].forEach(t => {
+  ['overview', 'requests', 'orders', 'customers', 'quotes', 'discounts', 'packages', 'news'].forEach(t => {
     $('#tab-' + t).hidden = t !== tab;
   });
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -552,6 +578,12 @@ function bindEvents() {
     if (td) {
       updateRow('discounts', td.dataset.toggleDiscount, { active: td.checked },
         td.checked ? '🏷️ Rabatt aktiviert.' : '🏷️ Rabatt deaktiviert.');
+      return;
+    }
+    const tn = ev.target.closest('[data-toggle-news]');
+    if (tn) {
+      updateRow('news', tn.dataset.toggleNews, { active: tn.checked },
+        tn.checked ? '📰 Neuigkeit aktiviert.' : '📰 Neuigkeit deaktiviert.');
       return;
     }
     const tp = ev.target.closest('[data-toggle-package]');
