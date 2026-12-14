@@ -412,6 +412,14 @@ function bindEvents() {
     errEl.hidden = false;
     if (data.session) showApp(data.user);
   });
+  $('#resetBtn').addEventListener('click', async () => {
+    const errEl = $('#loginError');
+    const { error } = await sb.auth.resetPasswordForEmail($('#loginEmail').value.trim(), {
+      redirectTo: 'https://codersammy20.github.io/sam-tech-app/'
+    });
+    errEl.textContent = error ? 'Fehler: ' + error.message : 'Passwort-Mail geschickt. Bitte Postfach prüfen.';
+    errEl.hidden = false;
+  });
   $('#logoutBtn').addEventListener('click', async () => {
     await sb.auth.signOut();
     state.user = null;
