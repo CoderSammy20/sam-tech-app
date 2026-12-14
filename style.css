@@ -135,3 +135,5 @@ textarea{resize:vertical;min-height:80px}
   .login-card{padding:1.6rem}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+[hidden]{display:none !important}
