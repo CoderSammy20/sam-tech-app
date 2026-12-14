@@ -222,6 +222,8 @@ function renderApplications() {
       ['neu', 'gelesen', 'eingeladen', 'abgelehnt'].map(v =>
         '<option value="' + v + '"' + (v === status ? ' selected' : '') + '>' + v + '</option>').join('') +
       '</select>' +
+      (a.cv_url ? '<button class="btn btn-secondary btn-small" data-application-file="cv_url" data-id="' + a.id + '" type="button">📄 Lebenslauf öffnen</button>' : '') +
+      (a.cover_url ? '<button class="btn btn-secondary btn-small" data-application-file="cover_url" data-id="' + a.id + '" type="button">✉️ Anschreiben öffnen</button>' : '') +
       '<button class="btn btn-danger btn-small" data-delete="applications" data-id="' + a.id + '" type="button">🗑️ Löschen</button>' +
       '</div></article>';
   }).join('')
@@ -713,6 +715,29 @@ function bindEvents() {
   });
 
   document.addEventListener('click', async ev => {
+    const applicationFileBtn = ev.target.closest('[data-application-file]');
+    if (applicationFileBtn) {
+      const application = state.applications.find(a =>
+        String(a.id) === String(applicationFileBtn.dataset.id));
+      const storagePath = application && application[applicationFileBtn.dataset.applicationFile];
+      if (!storagePath) { toast('⚠️ Keine Datei zu dieser Bewerbung gespeichert.'); return; }
+      const fileWindow = window.open('', '_blank');
+      if (fileWindow) fileWindow.opener = null;
+      applicationFileBtn.disabled = true;
+      try {
+        const { data, error } = await sb.storage.from('bewerbungen')
+          .createSignedUrl(storagePath, 3600);
+        if (error || !data || !data.signedUrl) throw error || new Error('Keine URL erhalten.');
+        if (fileWindow) fileWindow.location.href = data.signedUrl;
+        else window.open(data.signedUrl, '_blank', 'noopener');
+      } catch (error) {
+        if (fileWindow) fileWindow.close();
+        dbError(error, 'Datei öffnen');
+      } finally {
+        applicationFileBtn.disabled = false;
+      }
+      return;
+    }
     const emailBtn = ev.target.closest('[data-email-template]');
     if (emailBtn) { openEmailTemplate(emailBtn.dataset.emailTemplate, emailBtn.dataset.id); return; }
     const edit = ev.target.closest('[data-edit]');
