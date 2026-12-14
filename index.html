@@ -75,6 +75,7 @@
       <button data-tab="discounts" class="tab" type="button"><span aria-hidden="true">🏷️</span> Rabatte</button>
       <button data-tab="packages" class="tab" type="button"><span aria-hidden="true">📦</span> Pakete</button>
       <button data-tab="news" class="tab" type="button"><span aria-hidden="true">📰</span> Neuigkeiten</button>
+      <button data-tab="applications" class="tab" type="button"><span aria-hidden="true">💼</span> Bewerbungen</button>
     </nav>
   </header>
 
@@ -91,6 +92,10 @@
         <article class="card">
           <h3>📥 Neue Anfragen</h3>
           <div id="newRequests" class="mini-list"></div>
+        </article>
+        <article class="card">
+          <h3>💼 Neue Bewerbungen</h3>
+          <div id="newApplications" class="mini-list"></div>
         </article>
         <article class="card">
           <h3>⏰ Bald fällige Aufträge</h3>
@@ -179,6 +184,19 @@
       <div id="list-news" class="item-list"></div>
     </section>
 
+    <section id="tab-applications" class="tab-panel" hidden>
+      <div class="panel-head">
+        <div><h2>💼 Bewerbungen</h2><p class="muted">Bewerbungen aus dem Karriere-Formular auf sam-tech.tech.</p></div>
+      </div>
+      <div class="toolbar">
+        <input type="search" class="search" data-search="applications" placeholder="Bewerbungen suchen …" aria-label="Bewerbungen suchen">
+        <select data-filter="applications" aria-label="Status filtern">
+          <option value="">Alle Status</option><option>neu</option><option>gelesen</option><option>eingeladen</option><option>abgelehnt</option>
+        </select>
+      </div>
+      <div id="list-applications" class="item-list"></div>
+    </section>
+
     <section id="tab-packages" class="tab-panel" hidden>
       <div class="panel-head">
         <div><h2>Pakete</h2><p class="muted">Preise ändern – die Website übernimmt sie live.</p></div>
@@ -197,6 +215,7 @@
     <button data-tab="discounts" type="button"><span aria-hidden="true">🏷️</span>Rabatte</button>
     <button data-tab="packages" type="button"><span aria-hidden="true">📦</span>Pakete</button>
     <button data-tab="news" type="button"><span aria-hidden="true">📰</span>News</button>
+    <button data-tab="applications" type="button"><span aria-hidden="true">💼</span>Jobs</button>
   </nav>
 </div>
 
@@ -213,6 +232,45 @@
       <div class="modal-actions">
         <button type="button" class="btn btn-secondary" id="modalCancel">Abbrechen</button>
         <button type="submit" class="btn btn-primary" id="modalSave">Speichern</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- E-Mail-Vorlagen -->
+<div id="emailModalBackdrop" class="modal-backdrop" hidden>
+  <div class="modal email-modal" role="dialog" aria-modal="true" aria-labelledby="emailModalTitle">
+    <div class="modal-head">
+      <h3 id="emailModalTitle">✉️ E-Mail Vorlage</h3>
+      <button class="icon-btn" id="emailModalClose" type="button" aria-label="Schließen">✕</button>
+    </div>
+    <form id="emailTemplateForm" novalidate>
+      <div class="email-fields">
+        <label>Empfänger-E-Mail *
+          <input type="email" id="emailRecipient" autocomplete="email" required placeholder="kunde@beispiel.de">
+        </label>
+        <label>Vorlage
+          <select id="emailTemplateSelect">
+            <option value="received">Auftrag erhalten</option>
+            <option value="progress">Auftrag in Bearbeitung</option>
+            <option value="finished">Auftrag fertig</option>
+            <option value="quote">Angebot gesendet</option>
+            <option value="payment">Zahlungserinnerung</option>
+            <option value="general">Allgemeine Nachricht</option>
+          </select>
+        </label>
+        <label>Betreff *
+          <input type="text" id="emailSubject" required maxlength="200">
+        </label>
+        <label>Nachricht *
+          <textarea id="emailBody" class="email-body" required></textarea>
+        </label>
+        <p class="muted small email-note">Der Button öffnet dein Mailprogramm mit fertigem Betreff und Text. Als Absender wird die dort eingerichtete Adresse verwendet, z. B. info@sam-tech.tech.</p>
+        <p id="emailModalError" class="error" role="alert" hidden></p>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="emailModalCancel">Abbrechen</button>
+        <button type="submit" class="btn btn-primary">✉️ In Mailprogramm öffnen</button>
       </div>
     </form>
   </div>

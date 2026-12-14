@@ -10,7 +10,7 @@ const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 
 const state = {
   user: null,
-  packages: [], discounts: [], customers: [], orders: [], quotes: [], requests: [], news: [],
+  packages: [], discounts: [], customers: [], orders: [], quotes: [], requests: [], news: [], applications: [],
   search: {}, filter: {}
 };
 
@@ -21,7 +21,8 @@ const TABLES = {
   orders: { label: 'Auftrag', order: 'id' },
   quotes: { label: 'Angebot', order: 'id' },
   requests: { label: 'Anfrage', order: 'created_at', ascending: false },
-  news: { label: 'Neuigkeit', order: 'sort' }
+  news: { label: 'Neuigkeit', order: 'sort' },
+  applications: { label: 'Bewerbung', order: 'created_at', ascending: false }
 };
 
 /* ---------- Helfer ---------- */
@@ -68,7 +69,7 @@ function statusBadge(status) {
   const map = {
     'offen': 'amber', 'in Arbeit': '', 'erledigt': 'green', 'bezahlt': 'green',
     'angenommen': 'green', 'abgelehnt': 'red',
-    'neu': 'red', 'gelesen': 'amber'
+    'neu': 'red', 'gelesen': 'amber', 'eingeladen': 'green'
   };
   return '<span class="badge ' + (map[status] || 'gray') + '">' + esc(status || 'offen') + '</span>';
 }
@@ -111,7 +112,7 @@ async function loadAll() {
 /* ---------- Rendern ---------- */
 function renderAll() {
   renderOverview();
-  renderRequests(); renderNews(); renderOrders(); renderCustomers(); renderQuotes(); renderDiscounts(); renderPackages();
+  renderRequests(); renderApplications(); renderNews(); renderOrders(); renderCustomers(); renderQuotes(); renderDiscounts(); renderPackages();
 }
 
 function renderOverview() {
@@ -120,8 +121,10 @@ function renderOverview() {
   const activeDiscounts = state.discounts.filter(d => d.active);
   const openSum = openOrders.reduce((s, o) => s + (Number(o.price_cents) || 0), 0);
   const newRequests = state.requests.filter(r => (r.status || 'neu') === 'neu');
+  const newApplications = state.applications.filter(a => (a.status || 'neu') === 'neu');
   $('#kpiGrid').innerHTML =
     kpi(newRequests.length, '📥 Neue Anfragen', 'red') +
+    kpi(newApplications.length, '💼 Neue Bewerbungen', 'amber') +
     kpi(openOrders.length, '📋 Offene Aufträge', '') +
     kpi(openQuotes.length, '📄 Offene Angebote', 'amber') +
     kpi(state.customers.length, '👥 Kunden', 'green') +
@@ -132,6 +135,11 @@ function renderOverview() {
     esc(r.name || '') + (r.email ? ' · ' + esc(r.email) : '') + '</span></span><span>' +
     fmtDate(r.created_at) + '</span></div>').join('')
     : '<p class="muted">Keine neuen Anfragen. 🎉</p>';
+  $('#newApplications').innerHTML = newApplications.length ? newApplications.slice(0, 5).map(a =>
+    '<div class="mini-row"><span><strong>' + esc(a.name || 'Bewerbung') + '</strong><br><span class="muted">' +
+    esc(a.position || 'Initiativbewerbung') + (a.email ? ' · ' + esc(a.email) : '') + '</span></span><span>' +
+    fmtDate(a.created_at) + '</span></div>').join('')
+    : '<p class="muted">Keine neuen Bewerbungen.</p>';
   const due = openOrders.filter(o => o.due_date)
     .sort((a, b) => new Date(a.due_date) - new Date(b.due_date)).slice(0, 5);
   $('#dueList').innerHTML = due.length ? due.map(o =>
@@ -165,6 +173,8 @@ function matches(table, item, fields) {
 function emptyList(text) { return '<div class="empty">' + esc(text) + '</div>'; }
 function actions(table, id) {
   return '<div class="item-actions">' +
+    ((table === 'customers' || table === 'orders')
+      ? '<button class="btn btn-primary btn-small" data-email-template="' + table + '" data-id="' + id + '" type="button">✉️ E-Mail Vorlage</button>' : '') +
     '<button class="btn btn-secondary btn-small" data-edit="' + table + '" data-id="' + id + '" type="button">✏️ Bearbeiten</button>' +
     '<button class="btn btn-danger btn-small" data-delete="' + table + '" data-id="' + id + '" type="button">🗑️ Löschen</button></div>';
 }
@@ -192,6 +202,29 @@ function renderRequests() {
       '</div></article>';
   }).join('')
     : emptyList('Keine Anfragen gefunden. Neue Nachrichten aus dem Kontaktformular erscheinen hier.');
+}
+function renderApplications() {
+  const items = state.applications.filter(a =>
+    matches('applications', a, ['name', 'email', 'phone', 'position', 'message', 'status']));
+  $('#list-applications').innerHTML = items.length ? items.map(a => {
+    const status = a.status || 'neu';
+    const contact = [a.email, a.phone].filter(Boolean).map(esc).join(' · ');
+    return '<article class="item"><div class="item-main">' +
+      '<div class="item-title">💼 ' + esc(a.name || 'Unbekannt') + ' ' + statusBadge(status) + '</div>' +
+      '<div class="item-meta"><strong>' + esc(a.position || 'Initiativbewerbung') + '</strong>' +
+      (contact ? '<br>' + contact : '') +
+      (a.created_at ? '<br>' + fmtDateTime(a.created_at) : '') +
+      (a.message ? '<br><span class="request-message">' + esc(a.message) + '</span>' : '') +
+      '</div></div>' +
+      '<div class="item-actions">' +
+      '<select class="application-status" data-application-status="' + a.id + '" aria-label="Status der Bewerbung ändern">' +
+      ['neu', 'gelesen', 'eingeladen', 'abgelehnt'].map(v =>
+        '<option value="' + v + '"' + (v === status ? ' selected' : '') + '>' + v + '</option>').join('') +
+      '</select>' +
+      '<button class="btn btn-danger btn-small" data-delete="applications" data-id="' + a.id + '" type="button">🗑️ Löschen</button>' +
+      '</div></article>';
+  }).join('')
+    : emptyList('Keine Bewerbungen gefunden. Neue Bewerbungen aus dem Karriere-Formular erscheinen hier.');
 }
 function renderNews() {
   const items = state.news.filter(n => matches('news', n, ['category', 'title', 'body', 'date_label']));
@@ -403,7 +436,7 @@ async function saveModal(ev) {
 
 async function deleteItem(table, id) {
   const item = state[table].find(x => String(x.id) === String(id));
-  const name = item ? (item.name || item.title || item.subject) : id;
+  const name = item ? (item.name || item.title || item.subject || item.position) : id;
   if (!window.confirm(TABLES[table].label + ' „' + name + '“ wirklich löschen?')) return;
   const { error } = await sb.from(table).delete().eq('id', id);
   if (error) { dbError(error, 'Löschen'); return; }
@@ -418,11 +451,93 @@ async function updateRow(table, id, payload, msg) {
   await loadAll();
 }
 
+
+/* ---------- E-Mail-Vorlagen ---------- */
+let emailContext = { name: '', email: '', orderTitle: '', priceCents: null, dueDate: '' };
+
+function emailTemplate(key) {
+  const name = emailContext.name || '';
+  const greeting = name ? 'Guten Tag ' + name + ',' : 'Guten Tag,';
+  const order = emailContext.orderTitle || 'Ihrem Anliegen';
+  const orderRef = emailContext.orderTitle ? '„' + emailContext.orderTitle + '“' : 'Ihr Anliegen';
+  const price = emailContext.priceCents != null ? euro(emailContext.priceCents) : '';
+  const due = emailContext.dueDate ? fmtDate(emailContext.dueDate) : '';
+  const sign = '\n\nMit freundlichen Grüßen\nSamuel Rünker\nSamTech\ninfo@sam-tech.tech';
+  const templates = {
+    received: {
+      subject: 'Ihr Auftrag bei SamTech: ' + order,
+      body: greeting + '\n\nvielen Dank für Ihren Auftrag ' + orderRef + '. Wir haben ihn erhalten und melden uns, sobald es Neuigkeiten gibt.' +
+        (due ? '\n\nGeplante Fertigstellung: ' + due + '.' : '') + sign
+    },
+    progress: {
+      subject: 'Update zu Ihrem Auftrag: ' + order,
+      body: greeting + '\n\nIhr Auftrag ' + orderRef + ' wird jetzt bearbeitet. Wir halten Sie über den Fortschritt auf dem Laufenden und melden uns, sobald er fertig ist.' + sign
+    },
+    finished: {
+      subject: 'Ihr Auftrag ist fertig: ' + order,
+      body: greeting + '\n\ngute Nachrichten: Ihr Auftrag ' + orderRef + ' ist fertig.' +
+        (price ? '\n\nDer Gesamtbetrag beträgt ' + price + '.' : '') +
+        '\n\nBei Fragen oder Änderungswünschen antworten Sie einfach auf diese E-Mail.' + sign
+    },
+    quote: {
+      subject: 'Ihr Angebot von SamTech: ' + order,
+      body: greeting + '\n\nvielen Dank für Ihre Anfrage. Anbei beziehungsweise in dieser E-Mail erhalten Sie unser Angebot zu ' + orderRef + '.' +
+        (price ? '\n\nAngebotspreis: ' + price + '.' : '') +
+        '\n\nGeben Sie uns gern kurz Bescheid, ob das Angebot so für Sie passt oder ob wir etwas anpassen sollen.' + sign
+    },
+    payment: {
+      subject: 'Zahlungserinnerung: ' + order,
+      body: greeting + '\n\nwir möchten Sie freundlich an die noch offene Zahlung zu ' + orderRef + ' erinnern.' +
+        (price ? '\n\nOffener Betrag: ' + price + '.' : '') +
+        '\n\nSollte die Zahlung bereits erfolgt sein, betrachten Sie diese Nachricht bitte als gegenstandslos. Bei Fragen antworten Sie einfach auf diese E-Mail.' + sign
+    },
+    general: {
+      subject: 'Nachricht von SamTech',
+      body: greeting + '\n\nwir melden uns bei Ihnen zu ' + orderRef + '.\n\n[Hier Ihre Nachricht eintragen]' + sign
+    }
+  };
+  return templates[key] || templates.general;
+}
+function applyEmailTemplate() {
+  const tpl = emailTemplate($('#emailTemplateSelect').value);
+  $('#emailSubject').value = tpl.subject;
+  $('#emailBody').value = tpl.body;
+  $('#emailModalError').hidden = true;
+}
+function openEmailTemplate(table, id) {
+  if (table === 'customers') {
+    const c = state.customers.find(x => String(x.id) === String(id));
+    if (!c) return;
+    const related = state.orders.filter(o => String(o.customer_id) === String(c.id));
+    const latest = related.length ? related[related.length - 1] : null;
+    emailContext = {
+      name: c.name || '', email: c.email || '',
+      orderTitle: latest ? latest.title || '' : '',
+      priceCents: latest ? latest.price_cents : null,
+      dueDate: latest ? latest.due_date || '' : ''
+    };
+  } else {
+    const o = state.orders.find(x => String(x.id) === String(id));
+    if (!o) return;
+    const c = state.customers.find(x => String(x.id) === String(o.customer_id));
+    emailContext = {
+      name: c ? c.name || '' : '', email: c ? c.email || '' : '',
+      orderTitle: o.title || '', priceCents: o.price_cents, dueDate: o.due_date || ''
+    };
+  }
+  $('#emailRecipient').value = emailContext.email;
+  $('#emailTemplateSelect').value = table === 'orders' ? 'progress' : 'general';
+  applyEmailTemplate();
+  $('#emailModalBackdrop').hidden = false;
+  $('#emailRecipient').focus();
+}
+function closeEmailTemplate() { $('#emailModalBackdrop').hidden = true; }
+
 /* ---------- Tabs ---------- */
 function switchTab(tab) {
   $$('#tabs .tab, #bottomNav button').forEach(b =>
     b.classList.toggle('is-active', b.dataset.tab === tab));
-  ['overview', 'requests', 'orders', 'customers', 'quotes', 'discounts', 'packages', 'news'].forEach(t => {
+  ['overview', 'requests', 'orders', 'customers', 'quotes', 'discounts', 'packages', 'news', 'applications'].forEach(t => {
     $('#tab-' + t).hidden = t !== tab;
   });
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -515,11 +630,41 @@ function bindEvents() {
   $('#modalBackdrop').addEventListener('click', ev => {
     if (ev.target === ev.currentTarget) closeModal();
   });
+  $('#emailModalClose').addEventListener('click', closeEmailTemplate);
+  $('#emailModalCancel').addEventListener('click', closeEmailTemplate);
+  $('#emailModalBackdrop').addEventListener('click', ev => {
+    if (ev.target === ev.currentTarget) closeEmailTemplate();
+  });
+  $('#emailTemplateSelect').addEventListener('change', applyEmailTemplate);
+  $('#emailTemplateForm').addEventListener('submit', ev => {
+    ev.preventDefault();
+    const recipient = $('#emailRecipient').value.trim();
+    const subject = $('#emailSubject').value.trim();
+    const body = $('#emailBody').value.trim();
+    const errEl = $('#emailModalError');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
+      errEl.textContent = 'Bitte eine gültige Empfänger-E-Mail eingeben.';
+      errEl.hidden = false;
+      $('#emailRecipient').focus();
+      return;
+    }
+    if (!subject || !body) {
+      errEl.textContent = 'Bitte Betreff und Nachricht ausfüllen.';
+      errEl.hidden = false;
+      return;
+    }
+    window.location.href = 'mailto:' + encodeURIComponent(recipient) +
+      '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+    toast('✉️ E-Mail im Mailprogramm geöffnet.');
+  });
   document.addEventListener('keydown', ev => {
     if (ev.key === 'Escape' && !$('#modalBackdrop').hidden) closeModal();
+    if (ev.key === 'Escape' && !$('#emailModalBackdrop').hidden) closeEmailTemplate();
   });
 
   document.addEventListener('click', async ev => {
+    const emailBtn = ev.target.closest('[data-email-template]');
+    if (emailBtn) { openEmailTemplate(emailBtn.dataset.emailTemplate, emailBtn.dataset.id); return; }
     const edit = ev.target.closest('[data-edit]');
     if (edit) {
       const item = state[edit.dataset.edit].find(x => String(x.id) === String(edit.dataset.id));
@@ -568,6 +713,12 @@ function bindEvents() {
   });
 
   document.addEventListener('change', ev => {
+    const as = ev.target.closest('[data-application-status]');
+    if (as) {
+      updateRow('applications', as.dataset.applicationStatus, { status: as.value },
+        '💼 Bewerbung als „' + as.value + '“ markiert.');
+      return;
+    }
     const rs = ev.target.closest('[data-request-status]');
     if (rs) {
       updateRow('requests', rs.dataset.requestStatus, { status: rs.value },

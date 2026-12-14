@@ -127,7 +127,7 @@ textarea{resize:vertical;min-height:80px}
   .toolbar{flex-direction:column}.toolbar select{width:100%}
   .item{flex-direction:column;align-items:stretch}
   .item-actions{justify-content:flex-start}
-  .bottom-nav{display:grid;grid-template-columns:repeat(8,1fr);position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(255,255,255,.96);backdrop-filter:blur(10px);border-top:1px solid var(--border);padding:.45rem .3rem calc(.45rem + env(safe-area-inset-bottom))}
+  .bottom-nav{display:grid;grid-template-columns:repeat(9,1fr);position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(255,255,255,.96);backdrop-filter:blur(10px);border-top:1px solid var(--border);padding:.45rem .3rem calc(.45rem + env(safe-area-inset-bottom))}
   .bottom-nav button{border:none;background:transparent;display:grid;justify-items:center;gap:.15rem;padding:.45rem .1rem;border-radius:12px;font-size:.68rem;font-weight:700;color:var(--ink2);cursor:pointer}
   .bottom-nav button span{font-size:1.25rem;line-height:1}
   .bottom-nav button.is-active{background:#eef2ff;color:var(--blue-dark)}
@@ -139,3 +139,9 @@ textarea{resize:vertical;min-height:80px}
 [hidden]{display:none !important}
 .request-message{white-space:pre-wrap;overflow-wrap:anywhere}
 .request-status{width:auto;min-width:130px}
+
+.email-modal{max-width:640px}
+.email-fields{display:grid;gap:1rem}
+.email-body{min-height:260px;line-height:1.55}
+.email-note{margin:0;line-height:1.5}
+.application-status{width:auto;min-width:140px}
