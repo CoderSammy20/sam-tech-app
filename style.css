@@ -111,7 +111,7 @@ textarea{resize:vertical;min-height:80px}
 #modalFields{display:grid;gap:1rem}
 .field-check{display:flex;align-items:center;gap:.7rem;font-weight:700}
 .field-check input{width:auto}
-.modal-actions{display:flex;justify-content:flex-end;gap:.7rem;margin-top:1.4rem}
+.modal-actions{display:flex;justify-content:flex-end;gap:.7rem;margin-top:1.4rem;flex-wrap:wrap}
 
 /* Bottom nav (Handy) */
 .bottom-nav{display:none}

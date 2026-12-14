@@ -265,12 +265,13 @@
         <label>Nachricht *
           <textarea id="emailBody" class="email-body" required></textarea>
         </label>
-        <p class="muted small email-note">Der Button öffnet dein Mailprogramm mit fertigem Betreff und Text. Als Absender wird die dort eingerichtete Adresse verwendet, z. B. info@sam-tech.tech.</p>
+        <p class="muted small email-note">„Direkt senden“ verschickt die E-Mail sofort über info@sam-tech.tech. Alternativ kannst du sie in deinem Mailprogramm öffnen.</p>
         <p id="emailModalError" class="error" role="alert" hidden></p>
       </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-secondary" id="emailModalCancel">Abbrechen</button>
-        <button type="submit" class="btn btn-primary">✉️ In Mailprogramm öffnen</button>
+        <button type="submit" class="btn btn-secondary">✉️ In Mailprogramm öffnen</button>
+        <button type="button" class="btn btn-primary" id="emailDirectSendBtn">📧 Direkt senden</button>
       </div>
     </form>
   </div>

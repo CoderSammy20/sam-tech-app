@@ -4,6 +4,7 @@
 const SUPABASE_URL = 'https://pqynauwrrkmgvauvaqyd.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_mrxaBN_mqDDRvtkpssW1UA_E0-nPusg';
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const SEND_MAIL_URL = SUPABASE_URL + '/functions/v1/send-mail';
 
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -636,26 +637,75 @@ function bindEvents() {
     if (ev.target === ev.currentTarget) closeEmailTemplate();
   });
   $('#emailTemplateSelect').addEventListener('change', applyEmailTemplate);
-  $('#emailTemplateForm').addEventListener('submit', ev => {
-    ev.preventDefault();
+  function readEmailForm() {
     const recipient = $('#emailRecipient').value.trim();
     const subject = $('#emailSubject').value.trim();
     const body = $('#emailBody').value.trim();
     const errEl = $('#emailModalError');
+    errEl.hidden = true;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
       errEl.textContent = 'Bitte eine gültige Empfänger-E-Mail eingeben.';
       errEl.hidden = false;
       $('#emailRecipient').focus();
-      return;
+      return null;
     }
     if (!subject || !body) {
       errEl.textContent = 'Bitte Betreff und Nachricht ausfüllen.';
       errEl.hidden = false;
-      return;
+      return null;
     }
-    window.location.href = 'mailto:' + encodeURIComponent(recipient) +
-      '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+    return { recipient, subject, body };
+  }
+  $('#emailTemplateForm').addEventListener('submit', ev => {
+    ev.preventDefault();
+    const mail = readEmailForm();
+    if (!mail) return;
+    window.location.href = 'mailto:' + encodeURIComponent(mail.recipient) +
+      '?subject=' + encodeURIComponent(mail.subject) + '&body=' + encodeURIComponent(mail.body);
     toast('✉️ E-Mail im Mailprogramm geöffnet.');
+  });
+  $('#emailDirectSendBtn').addEventListener('click', async () => {
+    const mail = readEmailForm();
+    if (!mail) return;
+    const btn = $('#emailDirectSendBtn');
+    const errEl = $('#emailModalError');
+    btn.disabled = true;
+    btn.textContent = 'Wird gesendet …';
+    try {
+      const { data } = await sb.auth.getSession();
+      const token = data && data.session ? data.session.access_token : SUPABASE_KEY;
+      const response = await fetch(SEND_MAIL_URL, {
+        method: 'POST',
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: 'Bearer ' + token,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          to: mail.recipient,
+          subject: mail.subject,
+          text: mail.body,
+          html: '<p>' + esc(mail.body).replace(/\n/g, '<br>') + '</p>',
+          replyTo: 'info@sam-tech.tech'
+        })
+      });
+      if (!response.ok) {
+        let detail = '';
+        try {
+          const data = await response.json();
+          detail = data && (data.message || data.error) ? ': ' + (data.message || data.error) : '';
+        } catch (e) { /* Antwort war kein JSON */ }
+        throw new Error('HTTP ' + response.status + detail);
+      }
+      closeEmailTemplate();
+      toast('📧 E-Mail an ' + mail.recipient + ' gesendet.');
+    } catch (error) {
+      errEl.textContent = 'E-Mail konnte nicht gesendet werden (' + error.message + '). Du kannst sie stattdessen im Mailprogramm öffnen.';
+      errEl.hidden = false;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '📧 Direkt senden';
+    }
   });
   document.addEventListener('keydown', ev => {
     if (ev.key === 'Escape' && !$('#modalBackdrop').hidden) closeModal();
