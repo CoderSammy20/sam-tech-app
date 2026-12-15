@@ -11,7 +11,7 @@ const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 
 const state = {
   user: null,
-  packages: [], discounts: [], customers: [], orders: [], quotes: [], requests: [], news: [], applications: [],
+  packages: [], discounts: [], customers: [], orders: [], quotes: [], requests: [], news: [], applications: [], time_entries: [], timeRemote: false,
   search: {}, filter: {}
 };
 
@@ -23,7 +23,8 @@ const TABLES = {
   quotes: { label: 'Angebot', order: 'id' },
   requests: { label: 'Anfrage', order: 'created_at', ascending: false },
   news: { label: 'Neuigkeit', order: 'sort' },
-  applications: { label: 'Bewerbung', order: 'created_at', ascending: false }
+  applications: { label: 'Bewerbung', order: 'created_at', ascending: false },
+  time_entries: { label: 'Zeiteintrag', order: 'started_at', ascending: false }
 };
 
 /* ---------- Helfer ---------- */
@@ -103,7 +104,12 @@ async function loadAll() {
     for (const table of Object.keys(TABLES)) {
       const { data, error } = await sb.from(table).select('*')
         .order(TABLES[table].order, { ascending: TABLES[table].ascending !== false });
-      if (error) { dbError(error, 'Laden (' + table + ')'); state[table] = []; }
+      if (table === 'time_entries') {
+        // Tabelle evtl. noch nicht angelegt: dann lokal weiterarbeiten, kein Fehlerbanner.
+        state.timeRemote = !error;
+        const local = loadLocalTimeEntries();
+        state.time_entries = error ? local : (data || []).concat(local);
+      } else if (error) { dbError(error, 'Laden (' + table + ')'); state[table] = []; }
       else state[table] = data || [];
     }
     renderAll();
@@ -113,7 +119,7 @@ async function loadAll() {
 /* ---------- Rendern ---------- */
 function renderAll() {
   renderOverview();
-  renderRequests(); renderApplications(); renderNews(); renderOrders(); renderCustomers(); renderQuotes(); renderDiscounts(); renderPackages();
+  renderRequests(); renderApplications(); renderNews(); renderOrders(); renderCustomers(); renderQuotes(); renderDiscounts(); renderPackages(); renderTime();
 }
 
 function renderOverview() {
@@ -130,7 +136,8 @@ function renderOverview() {
     kpi(openQuotes.length, '📄 Offene Angebote', 'amber') +
     kpi(state.customers.length, '👥 Kunden', 'green') +
     kpi(activeDiscounts.length, '🏷️ Aktive Rabatte', 'red') +
-    kpi(euro(openSum), '💶 Wert offener Aufträge', '');
+    kpi(euro(openSum), '💶 Wert offener Aufträge', '') +
+    kpi(fmtHours(timeStats().todayMs), '⏱️ Zeit heute', 'green');
   $('#newRequests').innerHTML = newRequests.length ? newRequests.slice(0, 5).map(r =>
     '<div class="mini-row"><span><strong>' + esc(r.subject || 'Anfrage') + '</strong><br><span class="muted">' +
     esc(r.name || '') + (r.email ? ' · ' + esc(r.email) : '') + '</span></span><span>' +
@@ -166,10 +173,11 @@ function kpi(value, label, cls) {
 function matches(table, item, fields) {
   const q = (state.search[table] || '').toLowerCase();
   const f = state.filter[table] || '';
-  if (f && (table === 'news' ? item.category : item.status) !== f) return false;
+  if (f && ((table === 'news' || table === 'time_entries') ? item.category : item.status) !== f) return false;
   if (!q) return true;
   return fields.some(k => String(item[k] == null ? '' : item[k]).toLowerCase().includes(q)) ||
-    customerName(item.customer_id).toLowerCase().includes(q);
+    customerName(item.customer_id).toLowerCase().includes(q) ||
+    (item.order_id ? orderTitle(item.order_id).toLowerCase().includes(q) : false);
 }
 function emptyList(text) { return '<div class="empty">' + esc(text) + '</div>'; }
 function actions(table, id) {
@@ -323,6 +331,10 @@ function packageOptions() {
     .concat(state.packages.map(p => ({ value: p.id, label: p.name })));
 }
 
+function orderOptions() {
+  return [{ value: '', label: 'Kein Auftrag' }]
+    .concat(state.orders.map(o => ({ value: o.id, label: o.title })));
+}
 function formFields(table, item) {
   const it = item || {};
   if (table === 'packages') return [
@@ -368,6 +380,21 @@ function formFields(table, item) {
     field('sort', 'Sortierung', 'number', it.sort == null ? state.news.length + 1 : it.sort),
     checkField('active', 'Aktiv (auf Website sichtbar)', it.active !== false)
   ].join('');
+  if (table === 'time_entries') {
+    const now = new Date();
+    const start = it.started_at ? new Date(it.started_at) : new Date(now.getTime() - 60 * 60 * 1000);
+    const end = it.ended_at ? new Date(it.ended_at) : now;
+    return [
+      field('date', 'Datum *', 'date', toInputDate(start), 'required'),
+      field('start_time', 'Start *', 'time', toInputTime(start), 'required'),
+      field('end_time', 'Ende *', 'time', toInputTime(end), 'required'),
+      selectField('category', 'Kategorie', ['Allgemein', 'Auftrag', 'Support', 'Marketing', 'Lernen'].map(c => ({ value: c, label: c })), it.category || 'Allgemein'),
+      selectField('order_id', 'Auftrag (optional)', orderOptions(), it.order_id),
+      selectField('customer_id', 'Kunde (optional)', customerOptions(), it.customer_id),
+      field('description', 'Beschreibung oder Notiz', 'text', it.description || '', 'placeholder="Woran hast du gearbeitet?"'),
+      field('rate', 'Stundensatz in Euro', 'text', euroInput(it.hourly_rate_cents == null ? defaultRateCents() : it.hourly_rate_cents), 'inputmode="decimal"')
+    ].join('');
+  }
   return '';
 }
 
@@ -398,6 +425,18 @@ function readForm(table, form) {
     category: get('category') || 'Neuheit', title: get('title'), body: get('body'),
     date_label: get('date_label'), sort: Number(get('sort')) || 0, active: fd.has('active')
   };
+  if (table === 'time_entries') {
+    const started = new Date(get('date') + 'T' + get('start_time'));
+    const ended = new Date(get('date') + 'T' + get('end_time'));
+    return {
+      category: get('category') || 'Allgemein',
+      order_id: orNull(get('order_id')), customer_id: orNull(get('customer_id')),
+      description: get('description'),
+      started_at: Number.isNaN(started) ? '' : started.toISOString(),
+      ended_at: Number.isNaN(ended) ? '' : ended.toISOString(),
+      hourly_rate_cents: parseEuro(get('rate'))
+    };
+  }
   return {};
 }
 
@@ -419,6 +458,21 @@ async function saveModal(ev) {
   ev.preventDefault();
   const payload = readForm(modalTable, ev.target);
   const errEl = $('#modalError');
+  if (modalTable === 'time_entries') {
+    if (!payload.started_at || !payload.ended_at || new Date(payload.ended_at) <= new Date(payload.started_at)) {
+      errEl.textContent = 'Bitte Datum, Start und Ende prüfen. Das Ende muss nach dem Start liegen.';
+      errEl.hidden = false; return;
+    }
+    $('#modalSave').disabled = true;
+    try {
+      const ok = await saveTimeEntry(payload, modalId, errEl);
+      if (!ok) return;
+      closeModal();
+      toast('✅ Zeiteintrag gespeichert.');
+      await loadAll();
+    } finally { $('#modalSave').disabled = false; }
+    return;
+  }
   const required = payload.name || payload.title;
   if (!required) { errEl.textContent = 'Bitte einen Namen/Titel eingeben.'; errEl.hidden = false; return; }
   if ((modalTable === 'packages') && payload.price_cents == null) {
@@ -439,8 +493,15 @@ async function saveModal(ev) {
 
 async function deleteItem(table, id) {
   const item = state[table].find(x => String(x.id) === String(id));
-  const name = item ? (item.name || item.title || item.subject || item.position) : id;
+  const name = item ? (item.name || item.title || item.subject || item.position || item.description || item.category) : id;
   if (!window.confirm(TABLES[table].label + ' „' + name + '“ wirklich löschen?')) return;
+  if (table === 'time_entries' && isLocalTimeId(id)) {
+    state.time_entries = state.time_entries.filter(x => String(x.id) !== String(id));
+    saveLocalTimeEntries();
+    toast('🗑️ Zeiteintrag gelöscht.');
+    renderAll();
+    return;
+  }
   const { error } = await sb.from(table).delete().eq('id', id);
   if (error) { dbError(error, 'Löschen'); return; }
   toast('🗑️ ' + TABLES[table].label + ' gelöscht.');
@@ -536,11 +597,241 @@ function openEmailTemplate(table, id) {
 }
 function closeEmailTemplate() { $('#emailModalBackdrop').hidden = true; }
 
+
+/* ---------- Zeiterfassung ---------- */
+const TIME_LS_ENTRIES = 'samtech_time_entries_v1';
+const TIME_LS_RUNNING = 'samtech_running_timer_v1';
+const TIME_LS_RATE = 'samtech_hourly_rate_cents_v1';
+
+function isLocalTimeId(id) { return String(id).indexOf('local-') === 0; }
+function loadLocalTimeEntries() {
+  try { return JSON.parse(localStorage.getItem(TIME_LS_ENTRIES) || '[]'); } catch (e) { return []; }
+}
+function saveLocalTimeEntries() {
+  try {
+    localStorage.setItem(TIME_LS_ENTRIES,
+      JSON.stringify(state.time_entries.filter(e => isLocalTimeId(e.id))));
+  } catch (e) { console.warn('Lokale Zeiteinträge:', e); }
+}
+function getRunningTimer() {
+  try { return JSON.parse(localStorage.getItem(TIME_LS_RUNNING) || 'null'); } catch (e) { return null; }
+}
+function setRunningTimer(timer) {
+  try {
+    if (timer) localStorage.setItem(TIME_LS_RUNNING, JSON.stringify(timer));
+    else localStorage.removeItem(TIME_LS_RUNNING);
+  } catch (e) { console.warn('Timer speichern:', e); }
+}
+function defaultRateCents() {
+  const saved = Number(localStorage.getItem(TIME_LS_RATE));
+  return saved > 0 ? saved : 6500;
+}
+function orderTitle(id) {
+  const o = state.orders.find(x => String(x.id) === String(id));
+  return o ? o.title : '';
+}
+function pad2(n) { return String(n).padStart(2, '0'); }
+function toInputDate(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+function toInputTime(d) { return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+function entryMs(entry, now) {
+  const start = new Date(entry.started_at).getTime();
+  const end = entry.ended_at ? new Date(entry.ended_at).getTime() : (now || Date.now());
+  return Math.max(0, end - start);
+}
+function fmtClock(ms) {
+  const s = Math.floor(ms / 1000);
+  return pad2(Math.floor(s / 3600)) + ':' + pad2(Math.floor(s % 3600 / 60)) + ':' + pad2(s % 60);
+}
+function fmtHours(ms) {
+  return (ms / 3600000).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' Std.';
+}
+function fmtDuration(ms) {
+  const mins = Math.round(ms / 60000);
+  return Math.floor(mins / 60) + ':' + pad2(mins % 60) + ' Std.';
+}
+function entryAmountCents(entry, now) {
+  const rate = Number(entry.hourly_rate_cents) || 0;
+  return Math.round(entryMs(entry, now) / 3600000 * rate);
+}
+function startOfDay(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
+function timeStats() {
+  const now = new Date();
+  const today = startOfDay(now);
+  const week = startOfDay(now);
+  week.setDate(week.getDate() - ((week.getDay() + 6) % 7));
+  const month = new Date(now.getFullYear(), now.getMonth(), 1);
+  const all = state.time_entries.slice();
+  const running = getRunningTimer();
+  if (running) all.push(running);
+  const sum = from => all
+    .filter(e => new Date(e.started_at) >= from)
+    .reduce((s, e) => s + entryMs(e, now.getTime()), 0);
+  const monthEntries = all.filter(e => new Date(e.started_at) >= month);
+  return {
+    todayMs: sum(today), weekMs: sum(week), monthMs: sum(month),
+    monthAmount: monthEntries.reduce((s, e) => s + entryAmountCents(e, now.getTime()), 0)
+  };
+}
+
+async function saveTimeEntry(payload, id, errEl) {
+  const clean = Object.assign({}, payload, {
+    order_id: payload.order_id ? Number(payload.order_id) : null,
+    customer_id: payload.customer_id ? Number(payload.customer_id) : null
+  });
+  if (id && isLocalTimeId(id)) {
+    state.time_entries = state.time_entries.map(e =>
+      String(e.id) === String(id) ? Object.assign({}, e, clean) : e);
+    saveLocalTimeEntries();
+    return true;
+  }
+  if (state.timeRemote) {
+    const query = id
+      ? sb.from('time_entries').update(clean).eq('id', id)
+      : sb.from('time_entries').insert(clean);
+    const { error } = await query;
+    if (!error) return true;
+    if (id) {
+      if (errEl) { errEl.textContent = 'Speichern fehlgeschlagen: ' + error.message; errEl.hidden = false; }
+      else dbError(error, 'Zeiteintrag speichern');
+      return false;
+    }
+    console.warn('Zeiteintrag lokal gespeichert, Supabase:', error.message);
+    state.timeRemote = false;
+  }
+  state.time_entries.unshift(Object.assign({ id: 'local-' + Date.now() }, clean));
+  saveLocalTimeEntries();
+  return true;
+}
+
+function startTimer() {
+  if (getRunningTimer()) return;
+  const rate = parseEuro($('#timerRate').value);
+  if (rate) localStorage.setItem(TIME_LS_RATE, String(rate));
+  setRunningTimer({
+    started_at: new Date().toISOString(), ended_at: null,
+    category: $('#timerCategory').value || 'Allgemein',
+    order_id: $('#timerOrder').value || null,
+    customer_id: $('#timerCustomer').value || null,
+    description: $('#timerDescription').value.trim(),
+    hourly_rate_cents: rate
+  });
+  toast('⏱️ Timer läuft.');
+  renderTime();
+}
+async function stopTimer() {
+  const running = getRunningTimer();
+  if (!running) return;
+  const payload = Object.assign({}, running, { ended_at: new Date().toISOString() });
+  setRunningTimer(null);
+  const ok = await saveTimeEntry(payload, null, null);
+  if (ok) toast('✅ Zeit gespeichert: ' + fmtDuration(entryMs(payload)));
+  await loadAll();
+  switchTab('time');
+}
+function discardTimer() {
+  if (!window.confirm('Laufenden Timer wirklich verwerfen? Die Zeit wird nicht gespeichert.')) return;
+  setRunningTimer(null);
+  renderTime();
+}
+function updateTimerDisplay() {
+  const el = $('#timerDisplay');
+  if (!el) return;
+  const running = getRunningTimer();
+  el.textContent = running ? fmtClock(Date.now() - new Date(running.started_at).getTime()) : '00:00:00';
+  el.classList.toggle('is-running', !!running);
+}
+
+let timerRateInit = false;
+function renderTime() {
+  const grid = $('#timeKpiGrid');
+  if (!grid) return;
+  const hint = $('#timeStorageHint');
+  hint.hidden = state.timeRemote;
+  if (!state.timeRemote) {
+    hint.textContent = 'Hinweis: Die Zeiterfassung speichert gerade lokal in diesem Browser. Sobald die Tabelle time_entries in Supabase angelegt ist, werden neue Einträge dort gespeichert.';
+  }
+  const stats = timeStats();
+  grid.innerHTML =
+    kpi(fmtHours(stats.todayMs), '⏱️ Heute', 'green') +
+    kpi(fmtHours(stats.weekMs), '📅 Diese Woche', '') +
+    kpi(fmtHours(stats.monthMs), '🗓️ Dieser Monat', 'amber') +
+    kpi(euro(stats.monthAmount), '💶 Betrag dieser Monat', '');
+
+  // Timer Auswahlfelder füllen, Auswahl erhalten
+  const fillSelect = (sel, options, emptyLabel) => {
+    if (document.activeElement === sel) return;
+    const current = sel.value;
+    sel.innerHTML = '<option value="">' + emptyLabel + '</option>' + options.map(o =>
+      '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>').join('');
+    sel.value = current;
+  };
+  fillSelect($('#timerOrder'), state.orders.map(o => ({ value: o.id, label: o.title })), 'Kein Auftrag');
+  fillSelect($('#timerCustomer'), state.customers.map(c => ({ value: c.id, label: c.name })), 'Kein Kunde');
+  if (!timerRateInit) { $('#timerRate').value = euroInput(defaultRateCents()); timerRateInit = true; }
+
+  const running = getRunningTimer();
+  $('#timerStartBtn').hidden = !!running;
+  $('#timerStopBtn').hidden = !running;
+  $('#timerDiscardBtn').hidden = !running;
+  ['timerCategory', 'timerOrder', 'timerCustomer', 'timerRate', 'timerDescription']
+    .forEach(id => { $('#' + id).disabled = !!running; });
+  if (running) {
+    $('#timerCategory').value = running.category || 'Allgemein';
+    $('#timerOrder').value = running.order_id || '';
+    $('#timerCustomer').value = running.customer_id || '';
+    $('#timerDescription').value = running.description || '';
+    if (running.hourly_rate_cents) $('#timerRate').value = euroInput(running.hourly_rate_cents);
+    $('#timerStatus').textContent = 'Timer läuft seit ' + fmtDateTime(running.started_at) +
+      (running.description ? ', ' + running.description : '') + '. Er bleibt auch nach einem Neuladen der App erhalten.';
+  } else {
+    $('#timerStatus').textContent = 'Kein Timer läuft. Wähle bei Bedarf Auftrag oder Kunde und starte dann den Timer.';
+  }
+  updateTimerDisplay();
+
+  // Summen pro Auftrag und Kunde
+  const groups = {};
+  state.time_entries.forEach(e => {
+    const key = e.order_id ? 'Auftrag: ' + (orderTitle(e.order_id) || '#' + e.order_id)
+      : e.customer_id ? 'Kunde: ' + (customerName(e.customer_id) || '#' + e.customer_id)
+      : 'Allgemeine Arbeitszeit';
+    if (!groups[key]) groups[key] = { ms: 0, amount: 0 };
+    groups[key].ms += entryMs(e);
+    groups[key].amount += entryAmountCents(e);
+  });
+  const groupRows = Object.keys(groups).sort((a, b) => groups[b].ms - groups[a].ms);
+  $('#timeSums').innerHTML = groupRows.length ? groupRows.map(key =>
+    '<div class="mini-row"><span><strong>' + esc(key) + '</strong><br><span class="muted">' +
+    fmtHours(groups[key].ms) + '</span></span><span>' + euro(groups[key].amount) + '</span></div>').join('')
+    : '<p class="muted">Noch keine Zeiten erfasst.</p>';
+
+  const items = state.time_entries
+    .filter(e => matches('time_entries', e, ['description', 'category']))
+    .sort((a, b) => new Date(b.started_at) - new Date(a.started_at));
+  $('#list-time_entries').innerHTML = items.length ? items.map(e => {
+    const start = new Date(e.started_at);
+    const end = e.ended_at ? new Date(e.ended_at) : null;
+    const links = [orderTitle(e.order_id), customerName(e.customer_id)].filter(Boolean).join(' · ');
+    return '<article class="item"><div class="item-main">' +
+      '<div class="item-title">⏱️ ' + esc(e.description || e.category || 'Arbeitszeit') +
+      ' <span class="badge">' + esc(e.category || 'Allgemein') + '</span>' +
+      (isLocalTimeId(e.id) ? ' <span class="badge gray">lokal</span>' : '') + '</div>' +
+      '<div class="item-meta">' + fmtDate(e.started_at) + ', ' + toInputTime(start) +
+      (end ? ' bis ' + toInputTime(end) : '') + ' Uhr' +
+      (links ? '<br>' + esc(links) : '') +
+      (e.hourly_rate_cents ? '<br>Stundensatz ' + euro(e.hourly_rate_cents) : '') +
+      '</div></div>' +
+      '<div class="item-price">' + fmtDuration(entryMs(e)) +
+      (e.hourly_rate_cents ? '<br><span class="unit">' + euro(entryAmountCents(e)) + '</span>' : '') + '</div>' +
+      actions('time_entries', e.id) + '</article>';
+  }).join('')
+    : emptyList('Noch keine Zeiten. Starte den Timer oder trage eine Zeit nach.');
+}
+
 /* ---------- Tabs ---------- */
 function switchTab(tab) {
   $$('#tabs .tab, #bottomNav button').forEach(b =>
     b.classList.toggle('is-active', b.dataset.tab === tab));
-  ['overview', 'requests', 'orders', 'customers', 'quotes', 'discounts', 'packages', 'news', 'applications'].forEach(t => {
+  ['overview', 'requests', 'orders', 'customers', 'quotes', 'discounts', 'packages', 'news', 'applications', 'time'].forEach(t => {
     $('#tab-' + t).hidden = t !== tab;
   });
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -616,6 +907,17 @@ function bindEvents() {
     showLogin();
   });
   $('#refreshBtn').addEventListener('click', loadAll);
+  $('#timerStartBtn').addEventListener('click', startTimer);
+  $('#timerStopBtn').addEventListener('click', stopTimer);
+  $('#timerDiscardBtn').addEventListener('click', discardTimer);
+  $('#timerOrder').addEventListener('change', ev => {
+    const order = state.orders.find(o => String(o.id) === String(ev.target.value));
+    if (order) {
+      if (order.customer_id) $('#timerCustomer').value = String(order.customer_id);
+      if ($('#timerCategory').value === 'Allgemein') $('#timerCategory').value = 'Auftrag';
+    }
+  });
+  setInterval(updateTimerDisplay, 1000);
   $$('#tabs .tab, #bottomNav button').forEach(b =>
     b.addEventListener('click', () => switchTab(b.dataset.tab)));
   $$('[data-add]').forEach(b => b.addEventListener('click', () => openModal(b.dataset.add, null)));

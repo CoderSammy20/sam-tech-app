@@ -127,8 +127,8 @@ textarea{resize:vertical;min-height:80px}
   .toolbar{flex-direction:column}.toolbar select{width:100%}
   .item{flex-direction:column;align-items:stretch}
   .item-actions{justify-content:flex-start}
-  .bottom-nav{display:grid;grid-template-columns:repeat(9,1fr);position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(255,255,255,.96);backdrop-filter:blur(10px);border-top:1px solid var(--border);padding:.45rem .3rem calc(.45rem + env(safe-area-inset-bottom))}
-  .bottom-nav button{border:none;background:transparent;display:grid;justify-items:center;gap:.15rem;padding:.45rem .1rem;border-radius:12px;font-size:.68rem;font-weight:700;color:var(--ink2);cursor:pointer}
+  .bottom-nav{display:grid;grid-template-columns:repeat(10,1fr);position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(255,255,255,.96);backdrop-filter:blur(10px);border-top:1px solid var(--border);padding:.45rem .3rem calc(.45rem + env(safe-area-inset-bottom))}
+  .bottom-nav button{border:none;background:transparent;display:grid;justify-items:center;gap:.15rem;padding:.45rem .1rem;border-radius:12px;font-size:.62rem;font-weight:700;color:var(--ink2);cursor:pointer}
   .bottom-nav button span{font-size:1.25rem;line-height:1}
   .bottom-nav button.is-active{background:#eef2ff;color:var(--blue-dark)}
   .loading{bottom:5.5rem}
@@ -145,3 +145,12 @@ textarea{resize:vertical;min-height:80px}
 .email-body{min-height:260px;line-height:1.55}
 .email-note{margin:0;line-height:1.5}
 .application-status{width:auto;min-width:140px}
+
+/* Zeiterfassung */
+.timer-display{font-size:3rem;font-weight:800;letter-spacing:-.03em;line-height:1;text-align:center;padding:.6rem 0}
+.timer-display.is-running{color:var(--green)}
+.timer-fields{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin:1rem 0}
+.timer-note{grid-column:1/-1}
+.timer-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin-bottom:.8rem}
+.time-list-head{margin:1.6rem 0 1rem;font-size:1.25rem}
+@media (max-width:760px){.timer-fields{grid-template-columns:1fr}.timer-display{font-size:2.4rem}}

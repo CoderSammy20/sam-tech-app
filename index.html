@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sam Tech App</title>
-<meta name="description" content="Sam Tech Dashboard – Aufträge, Kunden, Angebote, Rabatte und Pakete verwalten.">
+<meta name="description" content="Sam Tech Dashboard. Aufträge, Kunden, Angebote, Rabatte, Pakete und Zeiten verwalten.">
 <meta name="theme-color" content="#2563eb">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -76,6 +76,7 @@
       <button data-tab="packages" class="tab" type="button"><span aria-hidden="true">📦</span> Pakete</button>
       <button data-tab="news" class="tab" type="button"><span aria-hidden="true">📰</span> Neuigkeiten</button>
       <button data-tab="applications" class="tab" type="button"><span aria-hidden="true">💼</span> Bewerbungen</button>
+      <button data-tab="time" class="tab" type="button"><span aria-hidden="true">⏱️</span> Zeiterfassung</button>
     </nav>
   </header>
 
@@ -204,6 +205,59 @@
       </div>
       <div id="list-packages" class="item-list"></div>
     </section>
+
+    <section id="tab-time" class="tab-panel" hidden>
+      <div class="panel-head">
+        <div><h2>⏱️ Zeiterfassung</h2><p class="muted">Eigene Arbeitszeit und Zeit pro Auftrag oder Kunde erfassen.</p></div>
+        <button class="btn btn-primary" data-add="time_entries" type="button">+ Zeit nachtragen</button>
+      </div>
+      <p id="timeStorageHint" class="muted small" hidden></p>
+      <div class="kpi-grid" id="timeKpiGrid"></div>
+      <div class="overview-grid time-grid">
+        <article class="card timer-card">
+          <h3>⏱️ Timer</h3>
+          <div class="timer-display" id="timerDisplay">00:00:00</div>
+          <p class="muted small" id="timerStatus">Kein Timer läuft. Wähle bei Bedarf Auftrag oder Kunde und starte dann den Timer.</p>
+          <div class="timer-fields">
+            <label>Kategorie
+              <select id="timerCategory">
+                <option>Allgemein</option><option>Auftrag</option><option>Support</option><option>Marketing</option><option>Lernen</option>
+              </select>
+            </label>
+            <label>Auftrag (optional)
+              <select id="timerOrder"><option value="">Kein Auftrag</option></select>
+            </label>
+            <label>Kunde (optional)
+              <select id="timerCustomer"><option value="">Kein Kunde</option></select>
+            </label>
+            <label>Stundensatz in Euro
+              <input type="text" id="timerRate" inputmode="decimal" value="65,00">
+            </label>
+            <label class="timer-note">Beschreibung oder Notiz
+              <input type="text" id="timerDescription" placeholder="Woran arbeitest du gerade?">
+            </label>
+          </div>
+          <div class="timer-actions">
+            <button class="btn btn-primary" id="timerStartBtn" type="button">▶️ Timer starten</button>
+            <button class="btn btn-danger" id="timerStopBtn" type="button" hidden>⏹️ Timer stoppen und speichern</button>
+            <button class="btn btn-secondary" id="timerDiscardBtn" type="button" hidden>Verwerfen</button>
+          </div>
+          <p class="muted small">Hinweis zum Satz: normal 65 Euro pro Stunde, im Winter Sale 52 Euro pro Stunde. Du kannst den Satz pro Eintrag ändern.</p>
+        </article>
+        <article class="card">
+          <h3>📊 Summen pro Auftrag und Kunde</h3>
+          <div id="timeSums" class="mini-list"></div>
+        </article>
+      </div>
+      <h3 class="time-list-head">Einträge</h3>
+      <div class="toolbar">
+        <input type="search" class="search" data-search="time_entries" placeholder="Zeiten suchen …" aria-label="Zeiten suchen">
+        <select data-filter="time_entries" aria-label="Kategorie filtern">
+          <option value="">Alle Kategorien</option><option>Allgemein</option><option>Auftrag</option><option>Support</option><option>Marketing</option><option>Lernen</option>
+        </select>
+      </div>
+      <div id="list-time_entries" class="item-list"></div>
+    </section>
   </main>
 
   <nav class="bottom-nav" id="bottomNav" aria-label="Mobile Navigation">
@@ -216,6 +270,7 @@
     <button data-tab="packages" type="button"><span aria-hidden="true">📦</span>Pakete</button>
     <button data-tab="news" type="button"><span aria-hidden="true">📰</span>News</button>
     <button data-tab="applications" type="button"><span aria-hidden="true">💼</span>Jobs</button>
+    <button data-tab="time" type="button"><span aria-hidden="true">⏱️</span>Zeit</button>
   </nav>
 </div>
 
