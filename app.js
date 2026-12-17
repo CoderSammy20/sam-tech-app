@@ -105,10 +105,37 @@ async function loadAll() {
       const { data, error } = await sb.from(table).select('*')
         .order(TABLES[table].order, { ascending: TABLES[table].ascending !== false });
       if (table === 'time_entries') {
-        // Tabelle evtl. noch nicht angelegt: dann lokal weiterarbeiten, kein Fehlerbanner.
         state.timeRemote = !error;
         const local = loadLocalTimeEntries();
-        state.time_entries = error ? local : (data || []).concat(local);
+        if (!error && local.length) {
+          // Alte lokale Einträge einmalig nach Supabase hochladen, damit Handy und PC synchron sind.
+          const uploaded = [];
+          for (const entry of local) {
+            const clean = {
+              order_id: entry.order_id ? Number(entry.order_id) : null,
+              customer_id: entry.customer_id ? Number(entry.customer_id) : null,
+              category: entry.category || 'Allgemein',
+              description: entry.description || '',
+              started_at: entry.started_at,
+              ended_at: entry.ended_at,
+              hourly_rate_cents: entry.hourly_rate_cents || null
+            };
+            const exists = (data || []).some(e =>
+              e.started_at === clean.started_at && e.ended_at === clean.ended_at &&
+              (e.description || '') === clean.description);
+            if (exists) continue;
+            const { error: insertError } = await sb.from('time_entries').insert(clean);
+            if (!insertError) uploaded.push(entry.id);
+          }
+          const remaining = local.filter(e => !uploaded.includes(e.id) &&
+            !(data || []).some(r => r.started_at === e.started_at && r.ended_at === e.ended_at));
+          try { localStorage.setItem(TIME_LS_ENTRIES, JSON.stringify(remaining)); } catch (e) {}
+          const fresh = await sb.from('time_entries').select('*')
+            .order('started_at', { ascending: false });
+          state.time_entries = fresh.error ? (data || []).concat(remaining) : (fresh.data || []).concat(remaining);
+        } else {
+          state.time_entries = error ? local : (data || []).concat(local);
+        }
       } else if (error) { dbError(error, 'Laden (' + table + ')'); state[table] = []; }
       else state[table] = data || [];
     }
@@ -748,7 +775,7 @@ function renderTime() {
   const hint = $('#timeStorageHint');
   hint.hidden = state.timeRemote;
   if (!state.timeRemote) {
-    hint.textContent = 'Hinweis: Die Zeiterfassung speichert gerade lokal in diesem Browser. Sobald die Tabelle time_entries in Supabase angelegt ist, werden neue Einträge dort gespeichert.';
+    hint.textContent = 'Hinweis: Supabase ist gerade nicht erreichbar, neue Einträge werden lokal gespeichert und beim nächsten Laden synchronisiert.';
   }
   const stats = timeStats();
   grid.innerHTML =
