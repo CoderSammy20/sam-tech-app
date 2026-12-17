@@ -1,7 +1,7 @@
 'use strict';
 
 /* Sam Tech App – Service Worker: App-Shell cachen */
-const CACHE = 'sam-tech-app-v4';
+const CACHE = 'sam-tech-app-v5';
 const SHELL = [
   './',
   './index.html',

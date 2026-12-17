@@ -50,9 +50,8 @@ textarea{resize:vertical;min-height:80px}
 .header-inner{max-width:1120px;margin-inline:auto;display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.8rem 1.2rem}
 .header-actions{display:flex;align-items:center;gap:.6rem}
 .user-email{font-size:.88rem;color:var(--ink2);font-weight:600}
-.tabs{max-width:1120px;margin-inline:auto;display:flex;gap:.4rem;padding:0 1.2rem .7rem;overflow-x:auto;scrollbar-width:none}
-.tabs::-webkit-scrollbar{display:none}
-.tab{border:1px solid transparent;background:transparent;padding:.55rem 1rem;border-radius:999px;font-weight:700;color:var(--ink2);cursor:pointer;white-space:nowrap}
+.tabs{max-width:1120px;margin-inline:auto;display:flex;flex-wrap:wrap;gap:.35rem;padding:0 1.2rem .7rem}
+.tab{border:1px solid transparent;background:transparent;padding:.5rem .75rem;border-radius:999px;font-weight:700;font-size:.92rem;color:var(--ink2);cursor:pointer;white-space:nowrap}
 .tab:hover{background:#eef2ff;color:var(--ink)}
 .tab.is-active{background:var(--blue);color:#fff;box-shadow:0 6px 16px rgba(37,99,235,.28)}
 
